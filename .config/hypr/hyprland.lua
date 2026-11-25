@@ -37,6 +37,9 @@ o.window("notion", { tag = "-default-opacity", opacity = "1 1" })
 -- Keep Brave at full opacity and undimmed even when unfocused.
 o.window("brave-browser", { opacity = "1 1", no_dim = true })
 
+-- Always open Spotify on workspace 9.
+o.window("^[sS]potify$", { workspace = "9" })
+
 -- Use the Bibata cursor theme.
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
 hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Ice")
