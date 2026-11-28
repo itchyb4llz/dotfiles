@@ -84,6 +84,21 @@ if [[ ${#backed_up[@]} -gt 0 ]]; then
   for b in "${backed_up[@]}"; do echo "  $b"; done
 fi
 
+# System files under etc/ (e.g. the 75–80% battery charge limit udev rule) are
+# copied, not symlinked: they're root-owned and udev reads them early in boot.
+if [[ -d "$DOTFILES/etc" ]]; then
+  echo
+  read -rp "Install system files from etc/ into /etc (needs sudo)? [y/N] " sys_choice
+  if [[ "$sys_choice" =~ ^[Yy] ]]; then
+    while IFS= read -r -d '' f; do
+      rel="${f#"$DOTFILES/"}"
+      sudo install -Dm644 "$f" "/$rel"
+      echo "  installed: /$rel"
+    done < <(find "$DOTFILES/etc" -type f -print0)
+    sudo udevadm control --reload
+  fi
+fi
+
 echo
 echo "Note: this only deploys config files. For packages, run ./install"
 echo "(vanilla-Arch set) or use Omarchy's own installer for the Hyprland side."
