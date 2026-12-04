@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""Terminal crypto screener: prices and % change, no charts.
+
+Data from Binance's free public API (no key needed). Prices and 24h change
+refresh fast (default 3s); 1h and 7d change refresh on a slower cycle (30s)
+to stay well inside Binance's rate limits.
+
+Usage:
+  crypto                 top 20 USDT pairs by 24h volume, refresh every 3s
+  crypto -n 50           top 50
+  crypto btc eth sol     only these coins
+  crypto -s 24h          sort by 24h change (vol, price, 1h, 24h, 7d)
+  crypto -q usdc         quote in another asset (default usdt)
+  crypto -i 5            refresh every 5s
+  crypto -1              print once and exit
+"""
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime
+
+API = "https://api.binance.com/api/v3"
+SLOW_EVERY = 30  # seconds between universe / 1h / 7d refreshes
+
+# Stablecoins and fiat-pegged assets aren't interesting in a top-N list.
+STABLES = {
+    "USDT", "USDC", "FDUSD", "TUSD", "BUSD", "DAI", "USDP", "USDE", "USD1",
+    "PYUSD", "RWUSD", "BFUSD", "USDF", "EUR", "EURI", "AEUR", "GBP", "TRY", "BRL", "XUSD", "RLUSD", "USDS",
+}
+
+RESET, BOLD, DIM, GREEN, RED = "\033[0m", "\033[1m", "\033[2m", "\033[32m", "\033[31m"
+
+
+def get(path, **params):
+    url = f"{API}/{path}"
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"User-Agent": "crypto-screener"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r)
+
+
+def symbols_param(symbols):
+    return json.dumps(symbols, separators=(",", ":"))
+
+
+def pick_universe(quote, count, wanted):
+    """Return the list of trading pairs to watch, plus any requested coins not found."""
+    tickers = get("ticker/24hr", type="MINI")  # all pairs, one call
+    live = {
+        t["symbol"]: float(t["quoteVolume"])
+        for t in tickers
+        if t["symbol"].endswith(quote) and float(t["quoteVolume"]) > 0
+    }
+    if wanted:
+        pairs = [w + quote for w in wanted]
+        return [p for p in pairs if p in live], [w for w, p in zip(wanted, pairs) if p not in live]
+    ranked = sorted(
+        (s for s in live if s[: -len(quote)] not in STABLES),
+        key=live.get,
+        reverse=True,
+    )
+    return ranked[:count], []
+
+
+def rolling_change(pairs, window):
+    """% change over a rolling window (e.g. 1h, 7d), max 100 pairs per call."""
+    out = {}
+    for i in range(0, len(pairs), 100):
+        for t in get("ticker", windowSize=window, type="MINI", symbols=symbols_param(pairs[i : i + 100])):
+            o, c = float(t["openPrice"]), float(t["lastPrice"])
+            out[t["symbol"]] = (c - o) / o * 100 if o else None
+    return out
+
+
+def fast_tickers(pairs):
+    out = []
+    for i in range(0, len(pairs), 100):
+        out += get("ticker/24hr", symbols=symbols_param(pairs[i : i + 100]))
+    return out
+
+
+def fmt_price(p):
+    if p >= 1000:
+        return f"{p:,.2f}"
+    if p >= 1:
+        return f"{p:,.4f}"
+    return f"{p:.8f}".rstrip("0").rstrip(".")
+
+
+def fmt_big(n):
+    for div, suf in ((1e12, "T"), (1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if n >= div:
+            return f"{n / div:.2f}{suf}"
+    return f"{n:.0f}"
+
+
+def fmt_pct(p, color, width=9):
+    if p is None:
+        return f"{'-':>{width}}"
+    s = f"{p:+.2f}%"
+    s = f"{s:>{width}}"
+    return f"{GREEN if p >= 0 else RED}{s}{RESET}" if color else s
+
+
+def render(rows, quote, sort, color, note):
+    keys = {
+        "vol": lambda r: r["vol"],
+        "price": lambda r: r["price"],
+        "1h": lambda r: r["1h"] if r["1h"] is not None else -1e9,
+        "24h": lambda r: r["24h"],
+        "7d": lambda r: r["7d"] if r["7d"] is not None else -1e9,
+    }
+    rows = sorted(rows, key=keys[sort], reverse=True)
+    b, d, r_ = (BOLD, DIM, RESET) if color else ("", "", "")
+    lines = [
+        f"{b}{'#':>3}  {'COIN':<8} {'PRICE (' + quote + ')':>16} "
+        f"{'1H':>9} {'24H':>9} {'7D':>9} {'VOL 24H':>10}{r_}"
+    ]
+    for i, r in enumerate(rows, 1):
+        lines.append(
+            f"{i:>3}  {r['coin'][:8]:<8} {fmt_price(r['price']):>16} "
+            f"{fmt_pct(r['1h'], color)} {fmt_pct(r['24h'], color)} {fmt_pct(r['7d'], color)} "
+            f"{fmt_big(r['vol']):>10}"
+        )
+    lines.append(f"{d}updated {datetime.now():%H:%M:%S} · sorted by {sort} · data: Binance{r_}")
+    if note:
+        lines.append(f"{d}{note}{r_}")
+    return lines
+
+
+def fmt_short(p):
+    """Compact price for the bar: 52,561 · 1,593 · 66.59 · 0.0562."""
+    if p >= 1000:
+        return f"{p:,.0f}"
+    if p >= 1:
+        return f"{p:,.2f}"
+    return f"{p:.4g}"
+
+
+HOLDINGS = os.environ.get("CRYPTO_HOLDINGS", os.path.expanduser("~/.config/crypto/holdings.toml"))
+
+
+def load_holdings():
+    """{COIN: units} from the holdings file; empty if it doesn't exist."""
+    try:
+        import tomllib
+        with open(HOLDINGS, "rb") as f:
+            data = tomllib.load(f)
+    except FileNotFoundError:
+        return {}
+    except Exception as e:  # bad TOML shouldn't kill the bar
+        print(f"crypto: can't read {HOLDINGS}: {e}", file=sys.stderr)
+        return {}
+    return {
+        str(k).upper(): float(v)
+        for k, v in data.items()
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+    }
+
+
+def safe_tickers(pairs):
+    """Like fast_tickers, but a misspelled coin only drops that coin."""
+    try:
+        return fast_tickers(pairs)
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+    out = []
+    for pair in pairs:
+        try:
+            out += get("ticker/24hr", symbols=symbols_param([pair]))
+        except urllib.error.HTTPError as e:
+            if e.code != 400:
+                raise
+    return out
+
+
+def portfolio(holdings, day, quote):
+    """Value now, value 24h ago, and per-coin rows for coins we hold."""
+    rows, now, before, missing = [], 0.0, 0.0, []
+    for coin, units in holdings.items():
+        if coin == quote or coin in STABLES:
+            price, d = 1.0, 0.0
+        elif coin + quote in day:
+            t = day[coin + quote]
+            price, d = float(t["lastPrice"]), float(t["priceChangePercent"])
+        else:
+            missing.append(coin)
+            continue
+        value = units * price
+        prev = value / (1 + d / 100) if d > -100 else value
+        now, before = now + value, before + prev
+        rows.append({"coin": coin, "units": units, "price": price, "value": value, "pnl": value - prev, "change": d})
+    rows.sort(key=lambda r: r["value"], reverse=True)
+    change = (now - before) / before * 100 if before else 0.0
+    return {"rows": rows, "value": now, "pnl": now - before, "change": change, "missing": missing}
+
+
+def fmt_units(u):
+    return f"{u:,.8f}".rstrip("0").rstrip(".")
+
+
+def fmt_money(v, signed=False):
+    s = f"{abs(v):,.2f}"
+    if signed:
+        return ("+" if v >= 0 else "-") + s
+    return s
+
+
+def holdings_lines(pf, quote):
+    lines = [f"{'HOLDING':<8}{'UNITS':>16}{'VALUE':>14}{'24H P&L':>13}"]
+    for r in pf["rows"]:
+        lines.append(f"{r['coin'][:8]:<8}{fmt_units(r['units']):>16}{fmt_money(r['value']):>14}{fmt_money(r['pnl'], True):>13}")
+    lines.append(
+        f"{'TOTAL':<8}{'':>16}{fmt_money(pf['value']):>14}{fmt_money(pf['pnl'], True):>13}"
+        f"  ({pf['change']:+.2f}%) {quote}"
+    )
+    if pf["missing"]:
+        lines.append(f"not on Binance: {' '.join(pf['missing'])}")
+    return lines
+
+
+def bar_mode(wanted, quote):
+    """One-shot JSON for the Omarchy bar widget."""
+    coins = wanted or ["BTC", "ETH", "SOL"]
+    holdings = load_holdings()
+    priced = [c for c in dict.fromkeys(coins + list(holdings)) if c != quote and c not in STABLES]
+    pairs = [c + quote for c in priced]
+    try:
+        day = {t["symbol"]: t for t in safe_tickers(pairs)}
+        shown = [c + quote for c in coins if c + quote in day]
+        ch1h = rolling_change(shown, "1h") if shown else {}
+        ch7d = rolling_change(shown, "7d") if shown else {}
+    except urllib.error.HTTPError as e:
+        print(json.dumps({"text": "crypto: error", "tooltip": f"Binance HTTP {e.code}"}))
+        return 0
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        print(json.dumps({"text": "crypto: offline", "tooltip": f"Binance unreachable: {getattr(e, 'reason', e)}"}))
+        return 0
+
+    pct = lambda p: "-" if p is None else f"{p:+.2f}%"
+    text, items, tip = [], [], [f"{'COIN':<6}{'PRICE':>14}{'1H':>9}{'24H':>9}{'7D':>9}"]
+    for coin in coins:
+        pair = coin + quote
+        t = day.get(pair)
+        if not t:
+            continue
+        price, d = float(t["lastPrice"]), float(t["priceChangePercent"])
+        text.append(f"{coin} {fmt_short(price)} {'▲' if d >= 0 else '▼'}{abs(d):.1f}%")
+        items.append({"coin": coin, "price": fmt_short(price), "change": round(d, 2)})
+        tip.append(
+            f"{coin:<6}{fmt_price(price):>14}{pct(ch1h.get(pair)):>9}{pct(d):>9}{pct(ch7d.get(pair)):>9}"
+        )
+    out = {"coins": items}
+    if holdings:
+        pf = portfolio(holdings, day, quote)
+        out["portfolio"] = {"value": fmt_money(pf["value"]), "pnl": fmt_money(pf["pnl"], True),
+                            "change": round(pf["change"], 2)}
+        text.insert(0, f"{fmt_money(pf['value'])} {pf['change']:+.1f}%")
+        # Kept apart from the price table so the bar widget can mask it.
+        out["holdingsTooltip"] = "\n".join(holdings_lines(pf, quote))
+    out["footer"] = f"{quote} · Binance · {datetime.now():%H:%M:%S} · click for full screener"
+    out["text"], out["tooltip"] = "  ".join(text), "\n".join(tip)
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Terminal crypto screener (prices + % change).")
+    ap.add_argument("coins", nargs="*", help="only show these coins, e.g. btc eth sol")
+    ap.add_argument("-n", "--count", type=int, default=20, help="number of coins (default 20)")
+    ap.add_argument("-q", "--quote", default="usdt", help="quote asset (default usdt)")
+    ap.add_argument("-s", "--sort", choices=["vol", "price", "1h", "24h", "7d"], default="vol",
+                    help="sort column (default vol)")
+    ap.add_argument("-i", "--interval", type=float, default=3, help="refresh seconds (default 3, min 1)")
+    ap.add_argument("-1", "--once", action="store_true", help="print once and exit")
+    ap.add_argument("--bar", action="store_true",
+                    help="print one line of JSON for the Omarchy bar (default coins: btc eth sol)")
+    args = ap.parse_args()
+
+    quote = args.quote.upper()
+    wanted = [c.upper() for c in args.coins]
+    if args.bar:
+        return bar_mode(wanted, quote)
+    color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+    live = not args.once and sys.stdout.isatty()
+    interval = max(args.interval, 1)
+
+    pairs, missing, ch1h, ch7d = [], [], {}, {}
+    last_slow = 0.0
+    error = ""
+
+    if live:
+        sys.stdout.write("\033[?25l\033[2J")  # hide cursor, clear once
+    try:
+        while True:
+            try:
+                if time.monotonic() - last_slow >= SLOW_EVERY or not pairs:
+                    pairs, missing = pick_universe(quote, args.count, wanted)
+                    if not pairs:
+                        raise SystemExit(f"no {quote} pairs found for: {' '.join(wanted) or 'top list'}")
+                    ch1h = rolling_change(pairs, "1h")
+                    ch7d = rolling_change(pairs, "7d")
+                    last_slow = time.monotonic()
+                rows = [
+                    {
+                        "coin": t["symbol"][: -len(quote)],
+                        "price": float(t["lastPrice"]),
+                        "24h": float(t["priceChangePercent"]),
+                        "vol": float(t["quoteVolume"]),
+                        "1h": ch1h.get(t["symbol"]),
+                        "7d": ch7d.get(t["symbol"]),
+                    }
+                    for t in fast_tickers(pairs)
+                ]
+                error = ""
+            except urllib.error.HTTPError as e:
+                error = f"error: HTTP {e.code}" + (" (rate limited, backing off)" if e.code in (418, 429) else "")
+                if e.code in (418, 429):
+                    time.sleep(30)
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                error = f"error: {getattr(e, 'reason', e)}"
+
+            if not live:
+                if error:
+                    print(error, file=sys.stderr)
+                    return 1
+                note = f"not found on Binance: {' '.join(missing)}" if missing else ""
+                print("\n".join(render(rows, quote, args.sort, color, note)))
+                return 0
+
+            notes = ([f"not found: {' '.join(missing)}"] if missing else []) + ([error] if error else [])
+            if pairs and "rows" in locals():
+                lines = render(rows, quote, args.sort, color, " · ".join(notes))
+            else:
+                lines = [error or "loading..."]
+            # Redraw in place without clearing first, so it doesn't flicker.
+            sys.stdout.write("\033[H" + "".join(l + "\033[K\n" for l in lines) + "\033[J")
+            sys.stdout.flush()
+            time.sleep(interval)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        if live:
+            sys.stdout.write("\033[?25h")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -4,41 +4,18 @@
     "layout": {
       "center": [
         {
-          "format": "ddd d MMM h:mm AP",
-          "formatAlt": "d MMMM 'W'ww yyyy",
-          "id": "omarchy.clock",
-          "verticalFormat": "HH\n—\nmm"
+          "id": "crypto",
+          "type": "qml",
+          "exec": "~/.local/bin/crypto --bar btc eth sol",
+          "interval": 5
         }
       ],
       "centerBegin": [
-        {
-          "id": "omarchy.indicators"
-        },
         {
           "id": "omarchy.system-update"
         }
       ],
       "centerEnd": [
-        {
-          "cities": [
-            {
-              "lat": 7.07306,
-              "lon": 125.61278,
-              "name": "Davao City",
-              "region": "Davao Region, PH",
-              "zone": "Asia/Manila"
-            },
-            {
-              "name": "New York",
-              "zone": "America/New_York"
-            },
-            {
-              "name": "London",
-              "zone": "Europe/London"
-            }
-          ],
-          "id": "omarchy.elsewhen"
-        },
         {
           "id": "omarchy.weather"
         }
@@ -52,6 +29,9 @@
         }
       ],
       "right": [
+        {
+          "id": "omarchy.indicators"
+        },
         {
           "id": "omarchy.tray"
         },
@@ -75,6 +55,32 @@
         },
         {
           "id": "omarchy.monitor"
+        },
+        {
+          "format": "ddd d MMM h:mm AP",
+          "formatAlt": "d MMMM 'W'ww yyyy",
+          "id": "omarchy.clock",
+          "verticalFormat": "HH\n—\nmm"
+        },
+        {
+          "cities": [
+            {
+              "lat": 7.07306,
+              "lon": 125.61278,
+              "name": "Davao City",
+              "region": "Davao Region, PH",
+              "zone": "Asia/Manila"
+            },
+            {
+              "name": "New York",
+              "zone": "America/New_York"
+            },
+            {
+              "name": "London",
+              "zone": "Europe/London"
+            }
+          ],
+          "id": "omarchy.elsewhen"
         },
         {
           "id": "omarchy.power",

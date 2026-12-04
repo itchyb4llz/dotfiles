@@ -84,6 +84,15 @@ if [[ ${#backed_up[@]} -gt 0 ]]; then
   for b in "${backed_up[@]}"; do echo "  $b"; done
 fi
 
+# Crypto holdings: the repo only has a comment-only template. It's copied (never
+# symlinked, never overwritten) so the real units you type in stay out of git.
+holdings="$HOME/.config/crypto/holdings.toml"
+if [[ ! -e "$holdings" && -f "$DOTFILES/.config/crypto/holdings.toml" ]]; then
+  install -Dm600 "$DOTFILES/.config/crypto/holdings.toml" "$holdings"
+  echo
+  echo "  copied template: .config/crypto/holdings.toml (fill in your units there)"
+fi
+
 # System files under etc/ (e.g. the 75–80% battery charge limit udev rule) are
 # copied, not symlinked: they're root-owned and udev reads them early in boot.
 if [[ -d "$DOTFILES/etc" ]]; then
