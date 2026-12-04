@@ -40,6 +40,10 @@ o.window("brave-browser", { opacity = "1 1", no_dim = true })
 -- Always open Spotify on workspace 9.
 o.window("^[sS]potify$", { workspace = "9" })
 
+-- Always use the floating layout on workspace 1. Set here rather than in the
+-- saved state under ~/.local/state, so a layout toggle only lasts until reload.
+o.workspace_mode({ workspace = "1", mode = "floating" })
+
 -- Use the Bibata cursor theme.
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
 hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Ice")
