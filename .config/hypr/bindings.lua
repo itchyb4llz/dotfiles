@@ -40,3 +40,6 @@ o.bind("SUPER + SHIFT + RETURN", "Emacs", { launch = "emacs" })
 -- never actually re-modeset it, leaving it physically blank. This polls
 -- briefly and forces a real modeset if that mismatch shows up.
 o.bind("switch:off:Lid Switch", nil, "omarchy-fix-lid-display")
+
+-- Open whatever is missing from the workspace-1 set and snap it back into place.
+o.bind("SUPER + ALT + W", "Workspace 1 layout", "ws1-layout")

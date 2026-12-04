@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# Open (if missing) and arrange the workspace-1 set:
+#   tasks.org, stoicism.org, Org Agenda (Emacs) and a herdr terminal (foot),
+# all floating at fixed spots. It goes on workspace 1 of the external monitor
+# when one is plugged in, otherwise on the laptop's workspace 1. Windows that
+# are already open are reused and put back in place, so this also "resets" the
+# layout. Run at login from hypr/autostart.lua and bound to SUPER+ALT+W.
+#
+# Geometry was captured on a 1920x1080 screen and is scaled to the target.
+
+set -u
+
+[[ ${1:-} == --startup ]] && sleep 3 # let Omarchy assign monitor workspace blocks
+
+BASE_W=1920
+BASE_H=1080
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-workspaces"
+
+# key | x | y | w | h   -- listed bottom of the stack to top
+LAYOUT=(
+  "tasks|114|153|753|839"
+  "stoicism|235|195|723|765"
+  "agenda|1151|98|706|832"
+  "herdr|396|235|1100|716"
+)
+
+launch() {
+  case $1 in
+  tasks) setsid -f uwsm-app -- emacs "$HOME/org/tasks.org" ;;
+  stoicism) setsid -f uwsm-app -- emacs "$HOME/org/notes/stoicism.org" ;;
+  agenda) setsid -f uwsm-app -- emacs --eval '(progn (jd/org-dashboard) (delete-other-windows))' ;;
+  herdr) setsid -f uwsm-app -- foot --working-directory="$HOME" -e herdr ;;
+  esac
+} >/dev/null 2>&1
+
+# Print the address of the window for a key, preferring one already on $WS.
+find_window() {
+  local clients
+  clients=$(hyprctl clients -j)
+  case $1 in
+  tasks | stoicism | agenda)
+    local prefix
+    case $1 in
+    tasks) prefix="tasks.org - " ;;
+    stoicism) prefix="stoicism.org - " ;;
+    agenda) prefix="*Org Agenda* - " ;;
+    esac
+    jq -r --arg p "$prefix" --argjson ws "$WS" '
+      [.[] | select(.class == "Emacs" and (.title | startswith($p)))]
+      | sort_by(.workspace.id != $ws) | .[0].address // empty' <<<"$clients"
+    ;;
+  herdr)
+    local addr pid
+    while read -r addr pid; do
+      if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q -- '-e herdr'; then
+        echo "$addr"
+        return
+      fi
+    done < <(jq -r --argjson ws "$WS" '
+      [.[] | select(.class == "foot")] | sort_by(.workspace.id != $ws)
+      | .[] | "\(.address) \(.pid)"' <<<"$clients")
+    ;;
+  esac
+}
+
+dispatch() { hyprctl eval "hl.dispatch($1)" >/dev/null; }
+
+# Target monitor: first non-laptop output, else the laptop panel.
+read -r MON MX MY MW MH < <(hyprctl monitors -j | jq -r '
+  (map(select(.name | startswith("eDP") | not)) + map(select(.name | startswith("eDP"))))[0]
+  | "\(.name) \(.x) \(.y) \((.width / .scale) | floor) \((.height / .scale) | floor)"')
+BLOCK=$(awk -F'\t' -v m="$MON" '$2 == m { print $1; exit }' "$STATE" 2>/dev/null)
+WS=$((${BLOCK:-0} * 10 + 1))
+
+# Open whatever is missing, then wait for all windows to map.
+declare -A ADDR
+for entry in "${LAYOUT[@]}"; do
+  key=${entry%%|*}
+  ADDR[$key]=$(find_window "$key")
+  [[ -z ${ADDR[$key]} ]] && launch "$key"
+done
+for entry in "${LAYOUT[@]}"; do
+  key=${entry%%|*}
+  for _ in $(seq 100); do
+    [[ -n ${ADDR[$key]} ]] && break
+    sleep 0.2
+    ADDR[$key]=$(find_window "$key")
+  done
+done
+sleep 0.5 # let the floating-workspace auto-arrange finish before we override it
+
+dispatch "hl.dsp.focus({ workspace = '$WS' })"
+for entry in "${LAYOUT[@]}"; do
+  key=${entry%%|*}
+  a=${ADDR[$key]}
+  [[ -z $a ]] && { notify-send "ws1-layout" "Could not open $key"; continue; }
+  dispatch "hl.dsp.window.move({ workspace = '$WS', follow = false, window = 'address:$a' })"
+  dispatch "hl.dsp.window.float({ action = 'on', window = 'address:$a' })"
+done
+sleep 0.4 # moving/floating triggers Omarchy's auto-arrange; let it run first
+
+# Apply geometry twice: the second pass corrects anything a late arrange moved.
+for _ in 1 2; do
+  for entry in "${LAYOUT[@]}"; do
+    IFS='|' read -r key x y w h <<<"$entry"
+    a=${ADDR[$key]}
+    [[ -z $a ]] && continue
+    dispatch "hl.dsp.window.resize({ x = $((w * MW / BASE_W)), y = $((h * MH / BASE_H)), relative = false, window = 'address:$a' })"
+    dispatch "hl.dsp.window.move({ x = $((MX + x * MW / BASE_W)), y = $((MY + y * MH / BASE_H)), relative = false, window = 'address:$a' })"
+  done
+  sleep 0.3
+done
+
+# Raise in order so the stack ends up bottom-to-top as listed (herdr on top).
+for entry in "${LAYOUT[@]}"; do
+  a=${ADDR[${entry%%|*}]}
+  [[ -n $a ]] && dispatch "hl.dsp.focus({ window = 'address:$a' })"
+done

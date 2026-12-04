@@ -42,7 +42,11 @@ o.window("^[sS]potify$", { workspace = "9" })
 
 -- Always use the floating layout on workspace 1. Set here rather than in the
 -- saved state under ~/.local/state, so a layout toggle only lasts until reload.
-o.workspace_mode({ workspace = "1", mode = "floating" })
+-- Workspace 11 is the external monitor's workspace 1 (Omarchy gives each
+-- monitor a block of ten), so float it too.
+for _, ws in ipairs({ "1", "11" }) do
+  o.workspace_mode({ workspace = ws, mode = "floating" })
+end
 
 -- Use the Bibata cursor theme.
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
