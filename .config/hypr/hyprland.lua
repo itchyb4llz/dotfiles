@@ -48,6 +48,18 @@ for _, ws in ipairs({ "1", "11" }) do
   o.workspace_mode({ workspace = ws, mode = "floating" })
 end
 
+-- Omarchy's floating mode switches to click-to-focus (follow_mouse = 0) on
+-- floating workspaces. Keep focus-on-hover everywhere instead: re-apply it just
+-- after Omarchy's own workspace/monitor handlers run.
+local function keep_hover_focus()
+  hl.timer(function()
+    hl.config({ input = { follow_mouse = 1 } })
+  end, { type = "oneshot", timeout = 1 })
+end
+hl.on("workspace.active", keep_hover_focus)
+hl.on("monitor.focused", keep_hover_focus)
+keep_hover_focus()
+
 -- Use the Bibata cursor theme.
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
 hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Ice")
