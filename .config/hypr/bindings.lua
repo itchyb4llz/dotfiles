@@ -81,3 +81,5 @@ hl.bind("Alt_R", function() alttab.list = nil end, alttab_release_opts)
 
 -- Open whatever is missing from the workspace-1 set and snap it back into place.
 o.bind("SUPER + ALT + W", "Workspace 1 layout", "ws1-layout")
+-- Same set, carried over to the external monitor's own workspace 1.
+o.bind("SUPER + ALT + SHIFT + W", "Workspace 1 layout on external monitor", "ws1-layout --external")

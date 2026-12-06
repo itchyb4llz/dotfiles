@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
 # Open (if missing) and arrange the workspace-1 set:
-#   tasks.org, stoicism.org, Org Agenda (Emacs) and a herdr terminal (foot),
-# all floating at fixed spots on the laptop panel's workspace 1, whether or not
-# an external monitor is plugged in. Windows that
-# are already open are reused and put back in place, so this also "resets" the
-# layout. Run at login from hypr/autostart.lua and bound to SUPER+ALT+W.
+#   Notion, tasks.org, stoicism.org, Org Agenda (Emacs) and a herdr terminal (foot),
+# all floating at fixed spots on the first workspace of one monitor:
+#   (default)   the laptop panel's workspace 1, plugged into a monitor or not
+#               (run at login from hypr/autostart.lua, bound to SUPER+ALT+W)
+#   --external  the external monitor's first workspace (its own "1"),
+#               bound to SUPER+ALT+SHIFT+W
+# Windows that are already open are reused and moved over, so this also
+# "resets" the layout and carries the whole set between screens.
 #
 # Geometry was captured on a 1920x1080 screen and is scaled to the target.
 
 set -u
 
-[[ ${1:-} == --startup ]] && sleep 3 # let Omarchy assign monitor workspace blocks
+TARGET=laptop
+for arg in "$@"; do
+  case $arg in
+  --startup) sleep 3 ;; # let Omarchy assign monitor workspace blocks
+  --external) TARGET=external ;;
+  esac
+done
 
 BASE_W=1920
 BASE_H=1080
-WS=1 # the laptop panel's workspace 1 (Omarchy gives it the 1-10 block)
 
 # key | x | y | w | h   -- listed bottom of the stack to top
 LAYOUT=(
-  "tasks|114|153|753|839"
-  "stoicism|235|195|723|765"
-  "agenda|1151|98|706|832"
-  "herdr|396|235|1100|716"
+  "notion|992|93|716|909"
+  "stoicism|252|184|723|850"
+  "agenda|1127|119|706|924"
+  "tasks|104|74|753|932"
+  "herdr|190|99|1440|896"
 )
 
 launch() {
@@ -30,6 +39,7 @@ launch() {
   stoicism) setsid -f uwsm-app -- emacs "$HOME/org/notes/stoicism.org" ;;
   agenda) setsid -f uwsm-app -- emacs --eval '(progn (jd/org-dashboard) (delete-other-windows))' ;;
   herdr) setsid -f uwsm-app -- foot --working-directory="$HOME" -e herdr ;;
+  notion) setsid -f uwsm-app -- notion-app ;;
   esac
 } >/dev/null 2>&1
 
@@ -38,6 +48,11 @@ find_window() {
   local clients
   clients=$(hyprctl clients -j)
   case $1 in
+  notion)
+    jq -r --argjson ws "$WS" '
+      [.[] | select(.class | ascii_downcase == "notion")]
+      | sort_by(.workspace.id != $ws) | .[0].address // empty' <<<"$clients"
+    ;;
   tasks | stoicism | agenda)
     local prefix
     case $1 in
@@ -65,12 +80,25 @@ find_window() {
 
 dispatch() { hyprctl eval "hl.dispatch($1)" >/dev/null; }
 
-# Always the laptop panel. Coordinates must come from the monitor that owns the
-# workspace, or the windows land on another screen and look pinned there.
-read -r MON MX MY MW MH < <(hyprctl monitors -j | jq -r '
-  map(select(.name | startswith("eDP")))[0]
+# Coordinates must come from the monitor that owns the workspace, or the
+# windows land on another screen and look pinned there.
+if [[ $TARGET == external ]]; then
+  pick='map(select(.name | startswith("eDP") | not))[0]'
+else
+  pick='map(select(.name | startswith("eDP")))[0]'
+fi
+read -r MON MX MY MW MH < <(hyprctl monitors -j | jq -r "$pick"'
   | "\(.name) \(.x) \(.y) \((.width / .scale) | floor) \((.height / .scale) | floor)"')
-[[ -z ${MON:-} || $MON == null ]] && { notify-send "ws1-layout" "Laptop panel not found"; exit 1; }
+if [[ -z ${MON:-} || $MON == null ]]; then
+  notify-send "ws1-layout" "No $TARGET monitor connected"
+  exit 1
+fi
+
+# The monitor's own workspace 1: Omarchy gives each monitor a block of ten
+# (block 0 = 1-10, block 1 = 11-20, ...), recorded per connector here.
+BLOCKS="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitors/workspaces"
+block=$(awk -F'\t' -v m="$MON" '$2 == m { print $1; exit }' "$BLOCKS" 2>/dev/null)
+WS=$(( ${block:-0} * 10 + 1 ))
 
 # Open whatever is missing, then wait for all windows to map.
 declare -A ADDR
