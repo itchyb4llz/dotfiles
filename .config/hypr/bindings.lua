@@ -41,5 +41,43 @@ o.bind("SUPER + SHIFT + RETURN", "Emacs", { launch = "emacs" })
 -- briefly and forces a real modeset if that mismatch shows up.
 o.bind("switch:off:Lid Switch", nil, "omarchy-fix-lid-display")
 
+-- Alt+Tab switches between the windows of the current workspace only, in
+-- most-recently-used order, like Windows/macOS. A quick Alt+Tab flips to the last window; keep Alt held and
+-- tap Tab to go further back, Shift+Tab to step forward again. The order is
+-- frozen when the hold starts and released with Alt.
+local alttab = { list = nil, index = 0, at = 0 }
+
+local function alttab_step(dir)
+  -- Start a fresh hold, or recover if an Alt release was ever missed.
+  if not alttab.list or os.time() - alttab.at > 3 then
+    local ws = hl.get_active_workspace()
+    if not ws then return end
+    local list = {}
+    for _, w in ipairs(hl.get_windows()) do
+      if w.mapped and not w.hidden and w.workspace and w.workspace.id == ws.id then
+        table.insert(list, w)
+      end
+    end
+    if #list < 2 then return end
+    table.sort(list, function(a, b) return a.focus_history_id < b.focus_history_id end)
+    alttab.list, alttab.index = list, 1 -- 1 = the window focused now
+  end
+  alttab.at = os.time()
+  local n = #alttab.list
+  alttab.index = (alttab.index - 1 + dir) % n + 1
+  local target = alttab.list[alttab.index]
+  hl.dispatch(hl.dsp.focus({ window = "address:" .. target.address }))
+  hl.dispatch(hl.dsp.window.bring_to_top())
+end
+
+hl.unbind("ALT + TAB")
+hl.unbind("ALT + SHIFT + TAB")
+hl.bind("ALT + TAB", function() alttab_step(1) end, { description = "Next most recently used window" })
+hl.bind("ALT + SHIFT + TAB", function() alttab_step(-1) end, { description = "Previous most recently used window" })
+
+local alttab_release_opts = { release = true, transparent = true, ignore_mods = true, non_consuming = true }
+hl.bind("Alt_L", function() alttab.list = nil end, alttab_release_opts)
+hl.bind("Alt_R", function() alttab.list = nil end, alttab_release_opts)
+
 -- Open whatever is missing from the workspace-1 set and snap it back into place.
 o.bind("SUPER + ALT + W", "Workspace 1 layout", "ws1-layout")
