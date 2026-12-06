@@ -148,7 +148,7 @@ HOLDINGS = os.environ.get("CRYPTO_HOLDINGS", os.path.expanduser("~/.config/crypt
 
 
 def load_holdings():
-    """{COIN: units} from the holdings file; empty if it doesn't exist."""
+    """{COIN: (units, cost or None)} from the holdings file; empty if it doesn't exist."""
     try:
         import tomllib
         with open(HOLDINGS, "rb") as f:
@@ -158,11 +158,18 @@ def load_holdings():
     except Exception as e:  # bad TOML shouldn't kill the bar
         print(f"crypto: can't read {HOLDINGS}: {e}", file=sys.stderr)
         return {}
-    return {
-        str(k).upper(): float(v)
-        for k, v in data.items()
-        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
-    }
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    out = {}
+    for k, v in data.items():
+        # `btc = 0.0125` (units only) or `btc = { units = 0.0125, cost = 900 }`,
+        # where cost is the total paid in the quote currency.
+        if isinstance(v, dict):
+            units, cost = v.get("units"), v.get("cost")
+        else:
+            units, cost = v, None
+        if num(units) and units > 0:
+            out[str(k).upper()] = (float(units), float(cost) if num(cost) and cost > 0 else None)
+    return out
 
 
 def safe_tickers(pairs):
@@ -183,9 +190,13 @@ def safe_tickers(pairs):
 
 
 def portfolio(holdings, day, quote):
-    """Value now, value 24h ago, and per-coin rows for coins we hold."""
-    rows, now, before, missing = [], 0.0, 0.0, []
-    for coin, units in holdings.items():
+    """Value, P&L and per-coin rows for coins we hold.
+
+    P&L is against what you paid when every priced coin has a cost in the
+    holdings file ("total" basis); otherwise it is the last-24h move.
+    """
+    rows, now, before, cost_sum, missing = [], 0.0, 0.0, 0.0, []
+    for coin, (units, cost) in holdings.items():
         if coin == quote or coin in STABLES:
             price, d = 1.0, 0.0
         elif coin + quote in day:
@@ -197,10 +208,22 @@ def portfolio(holdings, day, quote):
         value = units * price
         prev = value / (1 + d / 100) if d > -100 else value
         now, before = now + value, before + prev
-        rows.append({"coin": coin, "units": units, "price": price, "value": value, "pnl": value - prev, "change": d})
+        row = {"coin": coin, "units": units, "price": price, "value": value,
+               "pnl": value - prev, "change": d, "cost": cost}
+        if cost:
+            cost_sum += cost
+            row["ret"], row["ret_pct"] = value - cost, (value - cost) / cost * 100
+        rows.append(row)
     rows.sort(key=lambda r: r["value"], reverse=True)
-    change = (now - before) / before * 100 if before else 0.0
-    return {"rows": rows, "value": now, "pnl": now - before, "change": change, "missing": missing}
+    day_pnl = now - before
+    day_change = day_pnl / before * 100 if before else 0.0
+    total = bool(rows) and all(r["cost"] for r in rows)
+    if total:
+        pnl, change = now - cost_sum, (now - cost_sum) / cost_sum * 100
+    else:
+        pnl, change = day_pnl, day_change
+    return {"rows": rows, "value": now, "pnl": pnl, "change": change, "basis": "total" if total else "24h",
+            "day_pnl": day_pnl, "day_change": day_change, "cost": cost_sum, "missing": missing}
 
 
 def fmt_units(u):
@@ -215,13 +238,23 @@ def fmt_money(v, signed=False):
 
 
 def holdings_lines(pf, quote):
-    lines = [f"{'HOLDING':<8}{'UNITS':>16}{'VALUE':>14}{'24H P&L':>13}"]
+    has_cost = any(r["cost"] for r in pf["rows"])
+    head = f"{'HOLDING':<8}{'UNITS':>16}{'VALUE':>14}{'24H P&L':>13}"
+    lines = [head + (f"{'RETURN':>14}{'%':>9}" if has_cost else "")]
+    ret = lambda r: (f"{fmt_money(r['ret'], True):>14}{r['ret_pct']:>+8.2f}%" if r.get("cost") else f"{'-':>14}{'-':>9}")
     for r in pf["rows"]:
-        lines.append(f"{r['coin'][:8]:<8}{fmt_units(r['units']):>16}{fmt_money(r['value']):>14}{fmt_money(r['pnl'], True):>13}")
-    lines.append(
-        f"{'TOTAL':<8}{'':>16}{fmt_money(pf['value']):>14}{fmt_money(pf['pnl'], True):>13}"
-        f"  ({pf['change']:+.2f}%) {quote}"
-    )
+        line = f"{r['coin'][:8]:<8}{fmt_units(r['units']):>16}{fmt_money(r['value']):>14}{fmt_money(r['pnl'], True):>13}"
+        lines.append(line + (ret(r) if has_cost else ""))
+    total = f"{'TOTAL':<8}{'':>16}{fmt_money(pf['value']):>14}{fmt_money(pf['day_pnl'], True):>13}"
+    if pf["basis"] == "total":
+        total += f"{fmt_money(pf['pnl'], True):>14}{pf['change']:>+8.2f}%"
+    lines.append(f"{total}  {quote}")
+    if pf["basis"] == "total":
+        lines.append(f"bar % = return on {fmt_money(pf['cost'])} {quote} paid")
+    elif has_cost:
+        lines.append("bar % = 24h change (add cost to every coin for total return)")
+    else:
+        lines.append("bar % = 24h change · add cost = <paid> to show your return")
     if pf["missing"]:
         lines.append(f"not on Binance: {' '.join(pf['missing'])}")
     return lines
@@ -262,7 +295,7 @@ def bar_mode(wanted, quote):
     if holdings:
         pf = portfolio(holdings, day, quote)
         out["portfolio"] = {"value": fmt_money(pf["value"]), "pnl": fmt_money(pf["pnl"], True),
-                            "change": round(pf["change"], 2)}
+                            "change": round(pf["change"], 2), "basis": pf["basis"]}
         text.insert(0, f"{fmt_money(pf['value'])} {pf['change']:+.1f}%")
         # Kept apart from the price table so the bar widget can mask it.
         out["holdingsTooltip"] = "\n".join(holdings_lines(pf, quote))

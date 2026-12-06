@@ -2,11 +2,14 @@
 # Read by `crypto --bar` (the Omarchy bar widget) from ~/.config/crypto/holdings.toml.
 # Coins are Binance symbols; stablecoins (usdt, usdc, ...) count as 1:1.
 #
+# Add cost (the total you paid, in USDT) to see your return instead of the
+# 24h move: once every coin has a cost, the bar % is your gain since buying.
+#
 # This copy in the dotfiles repo is a TEMPLATE ONLY — keep it all comments.
 # ./jack-in copies it into place (never symlinks it), so your real units
 # live only in ~/.config/crypto/holdings.toml and never reach git.
 #
-# btc = 0.0125
+# btc = { units = 0.0125, cost = 900 }
 # eth = 0.75
 # sol = 12
 # usdt = 250
