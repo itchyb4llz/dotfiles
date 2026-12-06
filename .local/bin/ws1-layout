@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Open (if missing) and arrange the workspace-1 set:
 #   tasks.org, stoicism.org, Org Agenda (Emacs) and a herdr terminal (foot),
-# all floating at fixed spots. It goes on workspace 1 of the external monitor
-# when one is plugged in, otherwise on the laptop's workspace 1. Windows that
+# all floating at fixed spots on the laptop panel's workspace 1, whether or not
+# an external monitor is plugged in. Windows that
 # are already open are reused and put back in place, so this also "resets" the
 # layout. Run at login from hypr/autostart.lua and bound to SUPER+ALT+W.
 #
@@ -14,7 +14,7 @@ set -u
 
 BASE_W=1920
 BASE_H=1080
-STATE="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/monitor-workspaces"
+WS=1 # the laptop panel's workspace 1 (Omarchy gives it the 1-10 block)
 
 # key | x | y | w | h   -- listed bottom of the stack to top
 LAYOUT=(
@@ -57,7 +57,7 @@ find_window() {
         return
       fi
     done < <(jq -r --argjson ws "$WS" '
-      [.[] | select(.class == "foot")] | sort_by(.workspace.id != $ws)
+      [.[] | select(.class == "foot" or .class == "org.omarchy.herdr")] | sort_by(.workspace.id != $ws)
       | .[] | "\(.address) \(.pid)"' <<<"$clients")
     ;;
   esac
@@ -65,12 +65,12 @@ find_window() {
 
 dispatch() { hyprctl eval "hl.dispatch($1)" >/dev/null; }
 
-# Target monitor: first non-laptop output, else the laptop panel.
+# Always the laptop panel. Coordinates must come from the monitor that owns the
+# workspace, or the windows land on another screen and look pinned there.
 read -r MON MX MY MW MH < <(hyprctl monitors -j | jq -r '
-  (map(select(.name | startswith("eDP") | not)) + map(select(.name | startswith("eDP"))))[0]
+  map(select(.name | startswith("eDP")))[0]
   | "\(.name) \(.x) \(.y) \((.width / .scale) | floor) \((.height / .scale) | floor)"')
-BLOCK=$(awk -F'\t' -v m="$MON" '$2 == m { print $1; exit }' "$STATE" 2>/dev/null)
-WS=$((${BLOCK:-0} * 10 + 1))
+[[ -z ${MON:-} || $MON == null ]] && { notify-send "ws1-layout" "Laptop panel not found"; exit 1; }
 
 # Open whatever is missing, then wait for all windows to map.
 declare -A ADDR
@@ -89,6 +89,7 @@ for entry in "${LAYOUT[@]}"; do
 done
 sleep 0.5 # let the floating-workspace auto-arrange finish before we override it
 
+dispatch "hl.dsp.focus({ monitor = '$MON' })"
 dispatch "hl.dsp.focus({ workspace = '$WS' })"
 for entry in "${LAYOUT[@]}"; do
   key=${entry%%|*}

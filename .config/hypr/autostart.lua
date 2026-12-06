@@ -4,5 +4,5 @@ o.launch_on_start("hyprsunset")
 -- New herdr-app spaces get the pharmasyncv2 layout: nvim watch over a shell | claude.
 o.launch_on_start("herdr-space-template")
 -- Open and arrange the workspace-1 set (Emacs tasks/stoicism/agenda + herdr)
--- on the external's workspace 1, or the laptop's when no external is plugged in.
+-- on the laptop panel's workspace 1 (never the external monitor).
 o.launch_on_start("ws1-layout --startup")
