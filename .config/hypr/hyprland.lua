@@ -37,8 +37,37 @@ o.window("notion", { tag = "-default-opacity", opacity = "1 1" })
 -- Keep Brave at full opacity and undimmed even when unfocused.
 o.window("brave-browser", { opacity = "1 1", no_dim = true })
 
--- Always open Spotify on workspace 9.
-o.window("^[sS]potify$", { workspace = "9" })
+-- Always open Spotify on the focused monitor's own workspace 9 (Super + 9).
+-- A fixed "9" is only right on the laptop panel: Omarchy gives each monitor a
+-- block of ten, and the mini PC's HDMI monitor owns 11-20. Spotify can name its
+-- class only after it maps, so watch rule updates too, and move each window
+-- once so it stays put after a manual move.
+local monitor_workspaces = require("default.hypr.monitor-workspaces")
+local spotify_placed = {}
+
+local function place_spotify(window)
+  if not window or spotify_placed[window.address] then
+    return
+  end
+  if not (window.class or ""):match("^[sS]potify$") then
+    return
+  end
+  local monitor = hl.get_active_monitor()
+  if not monitor then
+    return
+  end
+  spotify_placed[window.address] = true
+  local id = monitor_workspaces.workspace_id(monitor, 9)
+  hl.dispatch(hl.dsp.window.move({ workspace = tostring(id), follow = false, window = "address:" .. window.address }))
+end
+
+hl.on("window.open", place_spotify)
+hl.on("window.update_rules", place_spotify)
+hl.on("window.destroy", function(window)
+  if window then
+    spotify_placed[window.address] = nil
+  end
+end)
 
 -- Always use the floating layout on workspace 1. Set here rather than in the
 -- saved state under ~/.local/state, so a layout toggle only lasts until reload.
