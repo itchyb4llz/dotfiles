@@ -41,8 +41,13 @@ local omarchy_gdk_scale = 1
 local omarchy_monitor_scale = 1
 
 hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
-hl.monitor({ output = "", mode = "1920x1080@144", position = "auto", scale = omarchy_monitor_scale })
+-- "highrr" picks the fastest rate each monitor offers. The HCS N2455GT can do
+-- 144Hz, but that mode needs a 337 MHz pixel clock and the mini PC's HDMI
+-- (UHD 630, HDMI 1.4) stops at 300 MHz, so HDMI gives 120Hz; over DisplayPort
+-- it would pick 144Hz on its own.
+hl.monitor({ output = "", mode = "highrr", position = "auto", scale = omarchy_monitor_scale })
 
--- Physical layout: laptop on the right, external monitor on the left.
-hl.monitor({ output = "HDMI-A-1", mode = "1920x1080@144", position = "0x0", scale = 1 })
+-- Mini PC: the HDMI monitor is the only screen. The eDP-1 line only matters if
+-- this SSD goes back into the laptop: laptop on the right, monitor on the left.
+hl.monitor({ output = "HDMI-A-1", mode = "highrr", position = "0x0", scale = 1 })
 hl.monitor({ output = "eDP-1", mode = "preferred", position = "1920x0", scale = 1 })

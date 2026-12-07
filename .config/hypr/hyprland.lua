@@ -42,8 +42,9 @@ o.window("^[sS]potify$", { workspace = "9" })
 
 -- Always use the floating layout on workspace 1. Set here rather than in the
 -- saved state under ~/.local/state, so a layout toggle only lasts until reload.
--- Workspace 11 is the external monitor's workspace 1 (Omarchy gives each
--- monitor a block of ten), so float it too.
+-- Workspace 11 is the HDMI monitor's workspace 1 (Omarchy gives each monitor
+-- a block of ten, and block 0 stays reserved for the laptop panel), which is
+-- the main workspace 1 on the mini PC, so float it too.
 for _, ws in ipairs({ "1", "11" }) do
   o.workspace_mode({ workspace = ws, mode = "floating" })
 end

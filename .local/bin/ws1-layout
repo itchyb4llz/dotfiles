@@ -1,25 +1,16 @@
 #!/usr/bin/env bash
 # Open (if missing) and arrange the workspace-1 set:
 #   Notion, tasks.org, stoicism.org, Org Agenda (Emacs) and a herdr terminal (foot),
-# all floating at fixed spots on the first workspace of one monitor:
-#   (default)   the laptop panel's workspace 1, plugged into a monitor or not
-#               (run at login from hypr/autostart.lua, bound to SUPER+ALT+W)
-#   --external  the external monitor's first workspace (its own "1"),
-#               bound to SUPER+ALT+SHIFT+W
+# all floating at fixed spots on the focused monitor's own workspace 1.
+# Run at login from hypr/autostart.lua and bound to SUPER+ALT+W.
 # Windows that are already open are reused and moved over, so this also
-# "resets" the layout and carries the whole set between screens.
+# "resets" the layout.
 #
 # Geometry was captured on a 1920x1080 screen and is scaled to the target.
 
 set -u
 
-TARGET=laptop
-for arg in "$@"; do
-  case $arg in
-  --startup) sleep 3 ;; # let Omarchy assign monitor workspace blocks
-  --external) TARGET=external ;;
-  esac
-done
+[[ ${1:-} == --startup ]] && sleep 3 # let Omarchy assign monitor workspace blocks
 
 BASE_W=1920
 BASE_H=1080
@@ -82,15 +73,10 @@ dispatch() { hyprctl eval "hl.dispatch($1)" >/dev/null; }
 
 # Coordinates must come from the monitor that owns the workspace, or the
 # windows land on another screen and look pinned there.
-if [[ $TARGET == external ]]; then
-  pick='map(select(.name | startswith("eDP") | not))[0]'
-else
-  pick='map(select(.name | startswith("eDP")))[0]'
-fi
-read -r MON MX MY MW MH < <(hyprctl monitors -j | jq -r "$pick"'
+read -r MON MX MY MW MH < <(hyprctl monitors -j | jq -r '(map(select(.focused)) + .)[0]
   | "\(.name) \(.x) \(.y) \((.width / .scale) | floor) \((.height / .scale) | floor)"')
 if [[ -z ${MON:-} || $MON == null ]]; then
-  notify-send "ws1-layout" "No $TARGET monitor connected"
+  notify-send "ws1-layout" "No monitor connected"
   exit 1
 fi
 
