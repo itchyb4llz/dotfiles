@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# space-template: give a new herdr workspace the pharmasyncv2 layout, the same one
-# herdr-space-template gives herdr-app spaces. Every pane is a plain shell in $HOME;
+# space-template: give a new herdr workspace the jajdollesin layout: one full-width
+# shell on top and a shorter one under it. Every pane is a plain shell in $HOME;
 # nothing is started in them.
 #
-#     +----------------------+-----------+
-#     |  shell (72%)         |           |
-#     |                      |  shell    |
-#     +----------------------+  (38%)    |
-#     |  shell (28%)         |           |
-#     +----------------------+-----------+
+#     +----------------------------------+
+#     |  shell (72.5%)                   |
+#     |                                  |
+#     +----------------------------------+
+#     |  shell (27.5%)                   |
+#     +----------------------------------+
 #
 # Runs on workspace.created. Only a workspace that is still one plain shell is
 # touched, so ones made with an agent or a layout already in them are left alone.
@@ -18,8 +18,7 @@ set -uo pipefail
 export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"
 H="${HERDR_BIN_PATH:-herdr}"
 
-LEFT_RATIO=0.62 # share of the width for the left column (the right pane gets 38%)
-TOP_RATIO=0.72  # share of the left column for its top pane
+TOP_RATIO=0.725 # share of the height for the top pane (jajdollesin: 37 of 51 rows)
 
 log() { echo "space-template: $*" >&2; }
 
@@ -36,10 +35,7 @@ fg=$("$H" pane process-info --pane "$root" |
   jq -r '.result.process_info.foreground_processes[0] | (.argv[0] // .name // empty)' | sed 's|.*/||; s|^-||')
 case "$fg" in "" | fish | bash | zsh | sh | nu) ;; *) exit 0 ;; esac
 
-# pane split only goes right or down, and --ratio is the share the split pane keeps.
-# The right pane takes the focus.
-"$H" pane split "$root" --direction right --ratio "$LEFT_RATIO" --cwd "$HOME" --focus > /dev/null ||
-  { log "split right failed"; exit 1; }
+# --ratio is the share the split pane keeps. The top pane keeps the focus.
 "$H" pane split "$root" --direction down --ratio "$TOP_RATIO" --cwd "$HOME" --no-focus > /dev/null ||
   { log "split down failed"; exit 1; }
 
