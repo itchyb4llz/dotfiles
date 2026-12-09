@@ -15,6 +15,8 @@ import qs.Commons
 //   "exec":     command printing the --bar JSON (default: btc eth sol)
 //   "interval": seconds between refreshes (default 5)
 //   "onClick":  command run on left click
+//   "fontSize": pin the text size in px (default: follows the shell's text
+//               size, Style.font.body, like the built-in widgets)
 Item {
   id: root
 
@@ -63,9 +65,13 @@ Item {
 
   readonly property color fg: bar ? bar.foreground : Color.foreground
   readonly property string font: bar ? bar.fontFamily : "monospace"
-  readonly property int fontSize: Number(setting("fontSize", 12))
+  // Follows the monitor panel's text size slider like the built-in widgets;
+  // gaps scale with it so the ticker keeps its proportions.
+  readonly property int fontSize: Number(setting("fontSize", Style.font.body))
+  readonly property real sizeScale: fontSize / 12
+  function px(n) { return Math.max(1, Math.round(n * root.sizeScale)) }
 
-  implicitWidth: content.implicitWidth + 15
+  implicitWidth: content.implicitWidth + px(15)
   implicitHeight: bar ? bar.barSize : 26
 
   function apply(raw) {
@@ -168,7 +174,7 @@ Item {
   Row {
     id: content
     anchors.centerIn: parent
-    spacing: 14
+    spacing: root.px(14)
 
     Text {
       visible: root.status !== ""
@@ -184,7 +190,7 @@ Item {
     Row {
       visible: root.portfolio !== null
       readonly property bool up: root.portfolio ? Number(root.portfolio.change) >= 0 : true
-      spacing: 5
+      spacing: root.px(5)
 
       Text {
         textFormat: Text.PlainText
@@ -241,7 +247,7 @@ Item {
       Row {
         required property var modelData
         readonly property bool up: Number(modelData.change) >= 0
-        spacing: 5
+        spacing: root.px(5)
 
         Text {
           textFormat: Text.PlainText
