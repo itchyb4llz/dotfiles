@@ -31,6 +31,9 @@
 o.bind("SUPER + d", nil, "omarchy-menu")
 o.bind("SUPER + q", "Close qindow", hl.dsp.window.close())
 
+-- Replace SUPER+SHIFT+D (was: Docker / lazydocker) with the apps grid.
+o.rebind("SUPER + SHIFT + D", "Apps", { ipc = "omarchy.dock.apps" })
+
 -- Unbind default SUPER+SHIFT+RETURN (was: Browser)
 hl.unbind("SUPER + SHIFT + RETURN")
 o.bind("SUPER + SHIFT + RETURN", "Emacs", { launch = "emacs" })
