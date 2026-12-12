@@ -262,8 +262,10 @@ def holdings_lines(pf, quote):
 
 def bar_mode(wanted, quote):
     """One-shot JSON for the Omarchy bar widget."""
-    coins = wanted or ["BTC", "ETH", "SOL"]
     holdings = load_holdings()
+    # No coins named: tick the coins you hold, else the big three.
+    held = [c for c in holdings if c != quote and c not in STABLES]
+    coins = wanted or held or ["BTC", "ETH", "SOL"]
     priced = [c for c in dict.fromkeys(coins + list(holdings)) if c != quote and c not in STABLES]
     pairs = [c + quote for c in priced]
     try:
@@ -296,6 +298,12 @@ def bar_mode(wanted, quote):
         pf = portfolio(holdings, day, quote)
         out["portfolio"] = {"value": fmt_money(pf["value"]), "pnl": fmt_money(pf["pnl"], True),
                             "change": round(pf["change"], 2), "basis": pf["basis"]}
+        # Per-coin detail for the bar: return on cost when known, else 24h move.
+        out["holdings"] = [
+            {"coin": r["coin"], "units": fmt_units(r["units"]), "value": fmt_money(r["value"]),
+             "change": round(r["ret_pct"] if r.get("cost") else r["change"], 2)}
+            for r in pf["rows"]
+        ]
         text.insert(0, f"{fmt_money(pf['value'])} {pf['change']:+.1f}%")
         # Kept apart from the price table so the bar widget can mask it.
         out["holdingsTooltip"] = "\n".join(holdings_lines(pf, quote))
@@ -315,7 +323,7 @@ def main():
     ap.add_argument("-i", "--interval", type=float, default=3, help="refresh seconds (default 3, min 1)")
     ap.add_argument("-1", "--once", action="store_true", help="print once and exit")
     ap.add_argument("--bar", action="store_true",
-                    help="print one line of JSON for the Omarchy bar (default coins: btc eth sol)")
+                    help="print one line of JSON for the Omarchy bar (default: the coins in your holdings, else btc eth sol)")
     args = ap.parse_args()
 
     quote = args.quote.upper()

@@ -12,7 +12,7 @@ import qs.Commons
 // they're masked automatically while an Omarchy screen recording is running.
 //
 // shell.json settings (all optional):
-//   "exec":     command printing the --bar JSON (default: btc eth sol)
+//   "exec":     command printing the --bar JSON (default: your held coins)
 //   "interval": seconds between refreshes (default 5)
 //   "onClick":  command run on left click
 //   "fontSize": pin the text size in px (default: follows the shell's text
@@ -32,6 +32,8 @@ Item {
   property var coins: []
   // {value, pnl, change} from ~/.config/crypto/holdings.toml, or null.
   property var portfolio: null
+  // Per-coin [{coin, units, value, change}] for what you hold.
+  property var holdings: []
   property string priceTooltip: ""
   property string holdingsTooltip: ""
   property string footer: ""
@@ -80,6 +82,7 @@ Item {
       var list = Array.isArray(data.coins) ? data.coins.slice(0, 12) : []
       root.coins = list
       root.portfolio = data.portfolio && typeof data.portfolio === "object" ? data.portfolio : null
+      root.holdings = root.portfolio && Array.isArray(data.holdings) ? data.holdings.slice(0, 12) : []
       root.status = list.length ? "" : String(data.text || "crypto: error").slice(0, 40)
       root.priceTooltip = root.clean(data.tooltip, 2000)
       root.holdingsTooltip = root.clean(data.holdingsTooltip, 3000)
@@ -129,7 +132,7 @@ Item {
 
   Process {
     id: proc
-    command: ["bash", "-lc", String(root.setting("exec", "~/.local/bin/crypto --bar btc eth sol"))]
+    command: ["bash", "-lc", String(root.setting("exec", "~/.local/bin/crypto --bar"))]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: root.apply(text)
@@ -228,6 +231,42 @@ Item {
         font.family: root.font
         font.pixelSize: root.fontSize + 1
         anchors.verticalCenter: parent.verticalCenter
+      }
+    }
+
+    // Each holding: coin, its value (masked with the total), and its return
+    // on cost (or 24h move when no cost is set).
+    Repeater {
+      model: root.portfolio !== null ? root.holdings : []
+
+      Row {
+        required property var modelData
+        readonly property bool up: Number(modelData.change) >= 0
+        spacing: root.px(5)
+
+        Text {
+          textFormat: Text.PlainText
+          text: String(modelData.coin).slice(0, 8)
+          color: Color.accent
+          font.family: root.font
+          font.pixelSize: root.fontSize
+          font.bold: true
+        }
+        Text {
+          textFormat: Text.PlainText
+          text: root.masked ? "••••" : String(modelData.value).slice(0, 16)
+          color: root.fg
+          font.family: root.font
+          font.pixelSize: root.fontSize
+        }
+        Text {
+          textFormat: Text.PlainText
+          text: (parent.up ? "▲" : "▼") + Math.abs(Number(modelData.change)).toFixed(1) + "%"
+          color: parent.up ? root.green : root.red
+          font.family: root.font
+          font.pixelSize: root.fontSize
+          Behavior on color { ColorAnimation { duration: Style.duration(200) } }
+        }
       }
     }
 
