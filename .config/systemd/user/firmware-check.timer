@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly firmware update check
+
+[Timer]
+OnCalendar=weekly
+# Catch up on a missed run if the machine was off when it was due.
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

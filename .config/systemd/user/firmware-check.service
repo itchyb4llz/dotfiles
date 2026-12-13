@@ -1,0 +1,7 @@
+[Unit]
+Description=Check for firmware updates (fwupd) and notify
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/firmware-check

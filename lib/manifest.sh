@@ -24,6 +24,10 @@ MANIFEST=(
   "shared:file:.config/tmux/utility.conf"
   "shared:file:.config/starship.toml"
   "shared:file:.claude/settings.local.json"
+  # Weekly fwupd check (script lives in .local/bin/firmware-check). Enable once with
+  # `systemctl --user enable --now firmware-check.timer` after linking.
+  "shared:file:.config/systemd/user/firmware-check.service"
+  "shared:file:.config/systemd/user/firmware-check.timer"
 
   # ---- omarchy: current Hyprland/Omarchy setup ----
   "omarchy:dir:.config/foot"
