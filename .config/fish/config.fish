@@ -13,6 +13,7 @@ set -gx EDITOR nvim
 set -gx VISUAL nvim
 set -gx ANDROID_HOME $HOME/Android/Sdk/
 set -gx PATH $ANDROID_HOME/platform-tools $PATH
+set -gx CHROME_EXECUTABLE /usr/bin/chromium
 set -gx PATH /usr/bin $PATH
 
 # theme
