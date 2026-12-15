@@ -34,6 +34,12 @@ Item {
   property var portfolio: null
   // Per-coin [{coin, units, value, change}] for what you hold.
   property var holdings: []
+  // Tickers, minus coins already shown (with their price) as holdings.
+  readonly property var tickerCoins: {
+    if (root.portfolio === null) return root.coins
+    var held = root.holdings.map(function(h) { return h.coin })
+    return root.coins.filter(function(c) { return held.indexOf(c.coin) < 0 })
+  }
   property string priceTooltip: ""
   property string holdingsTooltip: ""
   property string footer: ""
@@ -189,7 +195,7 @@ Item {
       font.pixelSize: root.fontSize
     }
 
-    // Portfolio total: wallet icon, value, 24h change.
+    // Portfolio total: wallet icon, value (/ paid and return when costs are set).
     Row {
       visible: root.portfolio !== null
       readonly property bool up: root.portfolio ? Number(root.portfolio.change) >= 0 : true
@@ -205,13 +211,19 @@ Item {
       }
       Text {
         textFormat: Text.PlainText
-        text: !root.portfolio ? "" : root.masked ? "••••••" : String(root.portfolio.value).slice(0, 20)
+        // Current value / what you paid, once every holding has a cost.
+        text: !root.portfolio ? "" : root.masked ? "••••••"
+          : String(root.portfolio.value).slice(0, 20)
+            + (root.portfolio.cost ? " / " + String(root.portfolio.cost).slice(0, 20) : "")
         color: root.fg
         font.family: root.font
         font.pixelSize: root.fontSize
         font.bold: true
       }
+      // Your return, shown only when every holding has a cost: without one
+      // the number would just be the market's 24h move, not your gain.
       Text {
+        visible: !!root.portfolio && root.portfolio.basis === "total"
         textFormat: Text.PlainText
         text: root.portfolio
           ? (parent.up ? "▲" : "▼") + Math.abs(Number(root.portfolio.change)).toFixed(1) + "%"
@@ -234,8 +246,9 @@ Item {
       }
     }
 
-    // Each holding: coin, its value (masked with the total), and its return
-    // on cost (or 24h move when no cost is set).
+    // Each holding: coin, its market price (USD, then dimmed PHP), and its
+    // return on cost when a cost is set. Units and peso value
+    // are in the tooltip.
     Repeater {
       model: root.portfolio !== null ? root.holdings : []
 
@@ -253,13 +266,26 @@ Item {
           font.bold: true
         }
         Text {
+          visible: !!modelData.price
           textFormat: Text.PlainText
-          text: root.masked ? "••••" : String(modelData.value).slice(0, 16)
+          text: String(modelData.price || "").slice(0, 16)
           color: root.fg
           font.family: root.font
           font.pixelSize: root.fontSize
         }
         Text {
+          visible: !!modelData.priceFiat
+          textFormat: Text.PlainText
+          text: String(modelData.priceFiat || "").slice(0, 16)
+          color: root.fg
+          opacity: 0.6
+          font.family: root.font
+          font.pixelSize: root.fontSize
+        }
+        // Your return on this coin, only when it has a cost: without one the
+        // number would just be the market's 24h move, not your gain.
+        Text {
+          visible: modelData.basis === "total"
           textFormat: Text.PlainText
           text: (parent.up ? "▲" : "▼") + Math.abs(Number(modelData.change)).toFixed(1) + "%"
           color: parent.up ? root.green : root.red
@@ -272,7 +298,7 @@ Item {
 
     // Divider between the portfolio and the tickers.
     Rectangle {
-      visible: root.portfolio !== null && root.coins.length > 0
+      visible: root.portfolio !== null && root.tickerCoins.length > 0
       width: 1
       height: root.fontSize
       anchors.verticalCenter: parent.verticalCenter
@@ -281,7 +307,7 @@ Item {
     }
 
     Repeater {
-      model: root.coins
+      model: root.tickerCoins
 
       Row {
         required property var modelData

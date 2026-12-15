@@ -315,9 +315,9 @@ def holdings_lines(pf, fiat):
     if pf["basis"] == "total":
         lines.append(f"bar % = return on {fmt_money(pf['cost'])} {fiat} paid")
     elif has_cost:
-        lines.append("bar % = 24h change (add cost to every coin for total return)")
+        lines.append("add cost to every coin to show your total return")
     else:
-        lines.append("bar % = 24h change · add cost = <paid> to show your return")
+        lines.append("no cost set: 24H P&L is the market's move, not your return")
     if pf["missing"]:
         lines.append(f"not on Binance: {' '.join(pf['missing'])}")
     return lines
@@ -368,13 +368,20 @@ def bar_mode(wanted, quote, fiat):
         pf = portfolio(holdings, day, quote, money_rate)
         out["portfolio"] = {"value": sym + fmt_money(pf["value"]), "pnl": fmt_money(pf["pnl"], True),
                             "change": round(pf["change"], 2), "basis": pf["basis"]}
+        if pf["basis"] == "total":  # what you paid, for "now / paid" on the bar
+            out["portfolio"]["cost"] = sym + fmt_money(pf["cost"]).removesuffix(".00")
         # Per-coin detail for the bar: return on cost when known, else 24h move.
         out["holdings"] = [
             {"coin": r["coin"], "units": fmt_units(r["units"]), "value": sym + fmt_money(r["value"]),
-             "change": round(r["ret_pct"] if r.get("cost") else r["change"], 2)}
+             "price": "$" + fmt_short(r["price"]),
+             "priceFiat": fmt_fiat_short(r["price"] * rate, fiat) if rate else "",
+             "change": round(r["ret_pct"] if r.get("cost") else r["change"], 2),
+             "basis": "total" if r.get("cost") else "24h"}
             for r in pf["rows"]
         ]
-        text.insert(0, f"{sym}{fmt_money(pf['value'])} {pf['change']:+.1f}%")
+        # Without a cost there is no return to show, only the market's move.
+        ret = f" {pf['change']:+.1f}%" if pf["basis"] == "total" else ""
+        text.insert(0, f"{sym}{fmt_money(pf['value'])}{ret}")
         # Kept apart from the price table so the bar widget can mask it.
         out["holdingsTooltip"] = "\n".join(holdings_lines(pf, money))
     fx = f"1 {quote} = {rate:,.2f} {fiat}" if rate else f"{fiat} rate unavailable, holdings in {quote}"
