@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 
-// Crypto ticker: coin in accent, price in foreground, 24h change in the
+// Crypto ticker: coin in accent, USD price, dimmed PHP price, 24h change in the
 // theme's green/red. Data comes from `crypto --bar` (Binance), polled on a
 // timer. Hover for 1h/24h/7d, click for the full terminal screener.
 //
@@ -300,6 +300,16 @@ Item {
           textFormat: Text.PlainText
           text: String(modelData.price).slice(0, 16)
           color: root.fg
+          font.family: root.font
+          font.pixelSize: root.fontSize
+        }
+        // Same price in your local currency (PHP by default), dimmed.
+        Text {
+          visible: !!modelData.priceFiat
+          textFormat: Text.PlainText
+          text: String(modelData.priceFiat || "").slice(0, 16)
+          color: root.fg
+          opacity: 0.6
           font.family: root.font
           font.pixelSize: root.fontSize
         }
