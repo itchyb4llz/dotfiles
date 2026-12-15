@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the itchyb4llz time of day every 5 minutes
+
+[Timer]
+# Cheap and idempotent: it only switches when morning/day/evening changes,
+# and frequent ticks also catch up quickly after suspend.
+OnCalendar=*:0/5
+Persistent=true
+
+[Install]
+WantedBy=timers.target

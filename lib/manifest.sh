@@ -24,8 +24,8 @@ MANIFEST=(
   "shared:file:.config/tmux/utility.conf"
   "shared:file:.config/starship.toml"
   "shared:file:.claude/settings.local.json"
-  # Weekly fwupd check (script lives in .local/bin/firmware-check). Enable once with
-  # `systemctl --user enable --now firmware-check.timer` after linking.
+  # Weekly fwupd check (script lives in .local/bin/firmware-check). jack-in enables
+  # every linked .timer, so this one switches on by itself.
   "shared:file:.config/systemd/user/firmware-check.service"
   "shared:file:.config/systemd/user/firmware-check.timer"
 
@@ -63,6 +63,14 @@ MANIFEST=(
   # Herdr GUI follows the Omarchy theme: template rendered per theme, hook publishes it.
   "omarchy:file:.config/omarchy/themed/herdr-app.json.tpl"
   "omarchy:file:.config/omarchy/hooks/theme-set.d/20-herdr-app"
+  # itchyb4llz theme: catppuccin colors with animated tropic island wallpapers that
+  # follow the clock (script in .local/bin/itchyb4llz-time-of-day; jack-in enables
+  # its timer). Apply with `omarchy theme set itchyb4llz`.
+  "omarchy:dir:.config/omarchy/themes/itchyb4llz"
+  "omarchy:file:.config/omarchy/hooks/theme-set.d/30-itchyb4llz-time-of-day"
+  "omarchy:file:.config/omarchy/hooks/post-boot.d/30-itchyb4llz-time-of-day"
+  "omarchy:file:.config/systemd/user/itchyb4llz-time-of-day.service"
+  "omarchy:file:.config/systemd/user/itchyb4llz-time-of-day.timer"
 
   # ---- vanilla: legacy X11 WM setup (i3 / qtile / bspwm) ----
   "vanilla:file:.xinitrc"

@@ -78,6 +78,26 @@ done
 echo
 echo "Done: $linked linked, $skipped already up to date."
 
+# Linked systemd user timers (firmware check, itchyb4llz time of day) are
+# switched on here, so a fresh machine needs no manual systemctl step.
+timers=()
+for entry in "${MANIFEST[@]}"; do
+  IFS=':' read -r group type relpath <<< "$entry"
+  if in_groups "$group" && [[ $relpath == .config/systemd/user/*.timer ]]; then
+    timers+=("${relpath##*/}")
+  fi
+done
+if [[ ${#timers[@]} -gt 0 ]] && systemctl --user daemon-reload 2>/dev/null; then
+  echo
+  for t in "${timers[@]}"; do
+    if systemctl --user enable --now "$t" >/dev/null 2>&1; then
+      echo "  timer enabled: $t"
+    else
+      echo "  could not enable $t (run: systemctl --user enable --now $t)"
+    fi
+  done
+fi
+
 if [[ ${#backed_up[@]} -gt 0 ]]; then
   echo
   echo "Existing configs backed up (nothing was deleted):"

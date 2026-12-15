@@ -1,0 +1,40 @@
+#!/bin/bash
+# Show the itchyb4llz theme's tropic island at the time of day it is now:
+# morning 05:00-09:59, day 10:00-16:59, evening 17:00-04:59.
+#
+# Runs from a systemd user timer (itchyb4llz-time-of-day.timer), from the
+# theme-set hook when switching to the theme, and from the post-boot hook.
+# It only switches when the period changes (or with --force), so a wallpaper
+# picked by hand stays until the next morning/day/evening boundary.
+
+set -euo pipefail
+
+THEME=itchyb4llz
+state_dir="$HOME/.local/state/omarchy"
+backgrounds="$state_dir/current/theme/backgrounds"
+period_file="$HOME/.local/state/$THEME/period"
+
+[[ $(cat "$state_dir/current/theme.name" 2>/dev/null) == "$THEME" ]] || exit 0
+
+hour=$((10#$(date +%H)))
+if (( hour >= 5 && hour < 10 )); then
+  period=morning
+elif (( hour >= 10 && hour < 17 )); then
+  period=day
+else
+  period=evening
+fi
+
+if [[ ${1:-} != --force && $(cat "$period_file" 2>/dev/null) == "$period" ]]; then
+  exit 0
+fi
+
+target=$(find "$backgrounds" -maxdepth 1 -type f -name "*-tropic-island-$period.webp" | head -n1)
+[[ -n $target ]] || exit 0
+
+mkdir -p "${period_file%/*}"
+echo "$period" >"$period_file"
+
+if [[ $(readlink -f "$state_dir/current/background") != "$(readlink -f "$target")" ]]; then
+  omarchy-theme-bg-set "$target"
+fi

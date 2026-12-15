@@ -1,0 +1,6 @@
+[Unit]
+Description=Match the itchyb4llz wallpaper to the time of day
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/itchyb4llz-time-of-day

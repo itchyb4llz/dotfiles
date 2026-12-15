@@ -1,0 +1,4 @@
+#!/bin/bash
+# Switching to itchyb4llz shows the island for the current time of day.
+[[ ${1:-} == itchyb4llz ]] || exit 0
+exec "$HOME/.local/bin/itchyb4llz-time-of-day" --force
