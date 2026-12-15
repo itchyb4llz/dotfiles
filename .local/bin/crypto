@@ -328,7 +328,7 @@ def bar_mode(wanted, quote, fiat):
     holdings = load_holdings()
     # No coins named: tick the coins you hold, else the big three.
     held = [c for c in holdings if c != quote and c not in STABLES]
-    coins = wanted or held or ["BTC", "ETH", "SOL"]
+    coins = wanted or held or ["BTC", "SUI"]
     priced = [c for c in dict.fromkeys(coins + list(holdings)) if c != quote and c not in STABLES]
     pairs = [c + quote for c in priced]
     try:
