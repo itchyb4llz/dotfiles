@@ -1,0 +1,4 @@
+# Packages to never carry to another machine (one per line).
+brave-bin
+epic-games-launcher-bin
+minecraft-launcher

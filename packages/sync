@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# packages/sync — carry my installed packages to another Omarchy machine.
+#
+#   packages/sync save      record what this machine has on top of stock Omarchy
+#                           into packages/pacman.txt and packages/aur.txt
+#   packages/sync install   install everything in those lists (skips what's there)
+#
+# Only packages are carried over, not app data or settings inside the apps.
+# Dependencies come along automatically: pacman/yay pull them in.
+# Boot, kernel and hardware-specific packages are left out on purpose: the
+# Omarchy installer picks the right ones for each machine's hardware.
+set -euo pipefail
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACMAN_LIST="$DIR/pacman.txt"
+AUR_LIST="$DIR/aur.txt"
+IGNORE_LIST="$DIR/ignore.txt"
+OMARCHY_INSTALL=/usr/share/omarchy/install
+
+# Machine-specific: never copy these to another computer.
+EXCLUDE=(
+  base linux linux-firmware linux-omarchy linux-omarchy-headers
+  intel-ucode amd-ucode lib32-vulkan-intel vulkan-intel vulkan-radeon lib32-vulkan-radeon
+  nvidia nvidia-open nvidia-dkms nvidia-utils lib32-nvidia-utils
+  limine limine-mkinitcpio-hook limine-snapper-sync snapper btrfs-progs efibootmgr
+  sudo zram-generator sddm omarchy
+)
+
+omarchy_defaults() {
+  {
+    cat "$OMARCHY_INSTALL"/omarchy-base.packages \
+        "$OMARCHY_INSTALL"/omarchy-other.packages \
+        "$OMARCHY_INSTALL"/omarchy-x86_64-only.packages 2>/dev/null |
+      sed 's/#.*//' | tr -s ' \t' '\n'
+    pacman -Qi omarchy 2>/dev/null | sed -n '/^Depends On/,/^Optional/p' |
+      sed 's/^[^:]*: //;/^Optional/d' | tr -s ' ' '\n' | sed 's/[<>=].*//'
+    printf '%s\n' "${EXCLUDE[@]}"
+    grep -v '^\s*#' "$IGNORE_LIST" 2>/dev/null || true
+  } | grep -v '^$' | sort -u
+}
+
+save() {
+  local defaults
+  defaults="$(mktemp)"
+  trap 'rm -f "$defaults"' RETURN
+  omarchy_defaults >"$defaults"
+
+  comm -23 <(pacman -Qqen | sort) "$defaults" >"$PACMAN_LIST"
+  comm -23 <(pacman -Qqem | sort) "$defaults" >"$AUR_LIST"
+
+  echo "Saved $(wc -l <"$PACMAN_LIST") repo packages -> $PACMAN_LIST"
+  echo "Saved $(wc -l <"$AUR_LIST") AUR packages  -> $AUR_LIST"
+}
+
+read_list() { grep -v '^\s*\(#\|$\)' "$1" 2>/dev/null || true; }
+
+# Try the whole batch first; if one bad package sinks it, go one by one
+# so a single missing/renamed package doesn't block the rest.
+install_with() {
+  local label="$1"; shift
+  local -a cmd
+  case "$label" in
+    repo) cmd=(sudo pacman) ;;
+    AUR) cmd=(yay) ;;
+  esac
+  local -a pkgs=("$@")
+  (( ${#pkgs[@]} )) || return 0
+
+  echo "==> Installing ${#pkgs[@]} $label packages"
+  if "${cmd[@]}" -S --needed --noconfirm -- "${pkgs[@]}"; then
+    return 0
+  fi
+
+  echo "==> Batch failed, retrying $label packages one at a time"
+  for p in "${pkgs[@]}"; do
+    pacman -Q -- "$p" &>/dev/null && continue
+    "${cmd[@]}" -S --needed --noconfirm -- "$p" || failed+=("$p")
+  done
+}
+
+install() {
+  failed=()
+  mapfile -t repo < <(read_list "$PACMAN_LIST")
+  mapfile -t aur < <(read_list "$AUR_LIST")
+
+  sudo pacman -Sy
+  install_with repo "${repo[@]}"
+  install_with AUR "${aur[@]}"
+
+  echo
+  if (( ${#failed[@]} )); then
+    echo "Done, but these did not install: ${failed[*]}"
+    exit 1
+  fi
+  echo "All packages installed."
+}
+
+case "${1:-}" in
+  save) save ;;
+  install) install ;;
+  *) echo "usage: $0 save|install" >&2; exit 2 ;;
+esac

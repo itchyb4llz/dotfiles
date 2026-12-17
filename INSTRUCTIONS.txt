@@ -1,0 +1,98 @@
+==============================================================
+  DOTFILES — SETUP GUIDE
+==============================================================
+
+  Configs and a package list for an Omarchy (Hyprland) desktop,
+  plus a legacy X11 setup (i3 / qtile / bspwm).
+
+
+--------------------------------------------------------------
+  QUICK START (fresh machine)
+--------------------------------------------------------------
+
+  1. Install Omarchy and log in.
+
+  2. Clone this repo:
+
+       git clone <repo-url> ~/.dotfiles
+       cd ~/.dotfiles
+
+  3. Install the packages:
+
+       ./packages/sync install
+
+  4. Link the configs into $HOME:
+
+       ./jack-in
+
+  5. Reboot.
+
+
+--------------------------------------------------------------
+  WHAT'S IN HERE
+--------------------------------------------------------------
+
+  jack-in            Symlinks the configs into $HOME. Existing
+                     files are backed up, never deleted.
+                     Profiles:
+                       1) Omarchy / Hyprland
+                       2) Vanilla Arch WM (i3, qtile, bspwm)
+                       3) Both
+
+  uplink             Copies configs that aren't symlinked yet
+                     from $HOME into the repo. Run ./jack-in
+                     afterwards to link them.
+
+  lib/manifest.sh    The list of every config path the repo
+                     tracks. Add a path here to track it.
+
+  packages/sync      Package lists:
+                       save     record this machine's extra
+                                packages into the lists
+                       install  install everything in the lists
+
+  packages/pacman.txt  Packages from the official/Omarchy repos
+  packages/aur.txt     Packages from the AUR (installed with yay)
+  packages/ignore.txt  Packages to never put in the lists
+
+  themes-src/        Source for custom Omarchy themes
+  etc/               System files (udev rules). ./jack-in offers
+                     to copy them into /etc (needs sudo).
+  install            Old installer for the vanilla X11 setup
+
+
+--------------------------------------------------------------
+  KEEPING MACHINES IN SYNC
+--------------------------------------------------------------
+
+  Linked configs are the repo files, so editing them edits
+  the repo directly. Just commit and push.
+
+  After installing or removing software:
+
+       ./packages/sync save
+       git add -A && git commit -m "chore: update packages"
+       git push
+
+  On another machine:
+
+       git pull
+       ./packages/sync install
+       ./jack-in
+
+
+--------------------------------------------------------------
+  NOTES
+--------------------------------------------------------------
+
+  - The package lists only hold what's added on top of a
+    stock Omarchy install.
+  - Kernel, bootloader, microcode and GPU drivers are never
+    listed. The Omarchy installer picks the right ones for
+    each machine's hardware.
+  - Only packages are installed. App data such as logins,
+    browser profiles and saves is not carried over.
+  - To keep a package out of the lists, add its name to
+    packages/ignore.txt, then run ./packages/sync save.
+
+==============================================================

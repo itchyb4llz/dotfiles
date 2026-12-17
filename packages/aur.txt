@@ -1,0 +1,7 @@
+android-studio
+bibata-cursor-theme
+min-browser-bin
+notion-app-electron
+python-xyzservices
+tradingview
+ttf-aporetic

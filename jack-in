@@ -4,7 +4,7 @@
 # Symlinks the configs tracked in lib/manifest.sh from this repo into your
 # home directory, grouped by profile. Anything already sitting at the
 # destination gets backed up (never deleted) before the symlink goes in.
-# Package installation is a separate concern — see ./install.
+# Package installation is a separate concern — see ./packages/sync install.
 set -euo pipefail
 
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
