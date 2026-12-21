@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Open (if missing) and arrange the workspace-1 set:
-#   Notion, tasks.org, stoicism.org, Org Agenda (Emacs) and a herdr terminal (foot),
+#   Notion, tasks.org, stoicism.org, Org Agenda (Emacs) and the herdr app (herdr-app),
 # all floating at fixed spots on the focused monitor's own workspace 1.
 # Run at login from hypr/autostart.lua and bound to SUPER+ALT+W.
 # Windows that are already open are reused and moved over, so this also
@@ -21,7 +21,7 @@ LAYOUT=(
   "stoicism|252|184|723|850"
   "agenda|1127|119|706|924"
   "tasks|104|74|753|932"
-  "herdr|190|99|1440|896"
+  "herdr|416|117|1103|935"
 )
 
 launch() {
@@ -29,7 +29,7 @@ launch() {
   tasks) setsid -f uwsm-app -- emacs "$HOME/org/tasks.org" ;;
   stoicism) setsid -f uwsm-app -- emacs "$HOME/org/notes/stoicism.org" ;;
   agenda) setsid -f uwsm-app -- emacs --eval '(progn (jd/org-dashboard) (delete-other-windows))' ;;
-  herdr) setsid -f uwsm-app -- foot --working-directory="$HOME" -e herdr ;;
+  herdr) setsid -f uwsm-app -- "$HOME/.local/bin/herdr-app" ;;
   notion) setsid -f uwsm-app -- notion-app ;;
   esac
 } >/dev/null 2>&1
@@ -56,15 +56,9 @@ find_window() {
       | sort_by(.workspace.id != $ws) | .[0].address // empty' <<<"$clients"
     ;;
   herdr)
-    local addr pid
-    while read -r addr pid; do
-      if tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q -- '-e herdr'; then
-        echo "$addr"
-        return
-      fi
-    done < <(jq -r --argjson ws "$WS" '
-      [.[] | select(.class == "foot" or .class == "org.omarchy.herdr")] | sort_by(.workspace.id != $ws)
-      | .[] | "\(.address) \(.pid)"' <<<"$clients")
+    jq -r --argjson ws "$WS" '
+      [.[] | select(.class == "herdr-app")]
+      | sort_by(.workspace.id != $ws) | .[0].address // empty' <<<"$clients"
     ;;
   esac
 }
