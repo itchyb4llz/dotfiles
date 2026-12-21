@@ -1,11 +1,12 @@
 {
-  "zoom": 1.0,
+  "zoom": 1,
   "sounds": {
     "enabled": true
   },
-  "font": "Agave Nerd Font",
   "font_ligatures": false,
   "ui_font": "Agave Nerd Font",
   "pane_scrollbars": false,
-  "minimum_contrast": 1.0
+  "minimum_contrast": 1,
+  "font_size": 14,
+  "font": "Agave Nerd Font"
 }
