@@ -65,11 +65,45 @@ const KEYS = [
   ["shift-n", "next space", () => run("space.next")],
   ["f", "toggle nvim watch", toggleWatch],
   ["a", "picker (agents first)", () => run("mod.open", { name: "picker" })],
+  ["w", "spaces mode (j/k, J/K move)", "navigate"],
 ];
+
+// prefix+w: the TUI's workspace_picker / navigate mode. The popup stays open and
+// lists the spaces; j/k (or up/down) walk them, J/K move the shown space down/up,
+// h/l (or left/right) move pane focus, 1..9 jump to a space. Enter or Esc leaves.
+// space.move stays inside a machine's block, so moves only swap with a neighbour
+// on the same machine.
+function moveSpace(by) {
+  const all = spaces();
+  const cur = all.find((s) => s.active);
+  if (!cur) return;
+  const same = all.filter((s) => s.machine === cur.machine);
+  const at = same.findIndex((s) => s.id === cur.id);
+  const to = same[at + by];
+  if (to) run("space.move", { id: cur.id, index: to.index });
+}
+
+const NAV = new Map([
+  ["j", () => run("space.next")],
+  ["down", () => run("space.next")],
+  ["k", () => run("space.prev")],
+  ["up", () => run("space.prev")],
+  ["shift-j", () => moveSpace(1)],
+  ["J", () => moveSpace(1)],
+  ["shift-down", () => moveSpace(1)],
+  ["shift-k", () => moveSpace(-1)],
+  ["K", () => moveSpace(-1)],
+  ["shift-up", () => moveSpace(-1)],
+  ["h", () => run("pane.go", { direction: "left" })],
+  ["left", () => run("pane.go", { direction: "left" })],
+  ["l", () => run("pane.go", { direction: "right" })],
+  ["right", () => run("pane.go", { direction: "right" })],
+]);
+for (let i = 1; i <= 9; i++) NAV.set(String(i), () => run("space.select", { index: i }));
 
 const ACTIONS = new Map();
 for (const [k, , fn] of KEYS) {
-  if (!fn) continue;
+  if (typeof fn !== "function") continue;
   ACTIONS.set(k, fn);
   const m = /^shift-([a-z])$/.exec(k);
   if (m) ACTIONS.set(m[1].toUpperCase(), fn);
@@ -82,6 +116,7 @@ export default class Prefix extends View {
   init(_props, cx) {
     this.handle = cx.focus_handle();
     this.handle.focus();
+    this.mode = "prefix";
   }
 
   render(_cx) {
@@ -94,6 +129,13 @@ export default class Prefix extends View {
         // Bare modifier presses (holding shift/ctrl) aren't the key yet.
         if (["shift", "control", "ctrl", "alt", "cmd", "super", "platform", "function"].includes(e.key)) return;
         cx.stop_propagation();
+        if (this.mode === "navigate") {
+          if (["escape", "enter", "q"].includes(e.keystroke)) return close();
+          const fn = NAV.get(e.keystroke) ?? (e.key_char && NAV.get(e.key_char));
+          try { fn?.(); } catch (err) { fail(String(err)); }
+          return cx.notify();
+        }
+        if (e.keystroke === "w") { this.mode = "navigate"; return cx.notify(); }
         const fn = ACTIONS.get(e.keystroke) ?? (e.key_char && ACTIONS.get(e.key_char));
         Promise.resolve(fn ? fn() : null).catch((err) => fail(String(err))).finally(close);
       })
@@ -103,11 +145,29 @@ export default class Prefix extends View {
       .rounded(8)
       .bg(t.popover)
       .text_size(13)
-      .child(h_flex().justify_between().child(div().font_semibold().text_color(t.foreground).child("alt-f …")).child(div().text_size(11).text_color(t.dim).child("Esc")))
+      .when(this.mode === "navigate", (el) => el.children(this.renderNavigate(t)))
+      .when(this.mode !== "navigate", (el) => el.child(h_flex().justify_between().child(div().font_semibold().text_color(t.foreground).child("alt-f …")).child(div().text_size(11).text_color(t.dim).child("Esc")))
       .children(
         KEYS.map(([k, label]) =>
           h_flex().gap(12).child(div().w(72).text_color(t.accent).child(k)).child(div().text_color(t.muted).child(label)),
         ),
-      );
+      ));
+  }
+
+  renderNavigate(t) {
+    const header = h_flex()
+      .justify_between()
+      .child(div().font_semibold().text_color(t.foreground).child("spaces"))
+      .child(div().text_size(11).text_color(t.dim).child("j/k go · J/K move · h/l pane · Esc"));
+    const rows = spaces().map((s) =>
+      h_flex()
+        .gap(12)
+        .px(6)
+        .rounded(4)
+        .when(s.active, (el) => el.bg(t.accent))
+        .child(div().w(20).text_color(s.active ? t.accent_foreground : t.dim).child(String(s.index)))
+        .child(div().text_color(s.active ? t.accent_foreground : t.muted).child(s.machine ? `${s.machine}: ${s.name}` : s.name)),
+    );
+    return [header, ...rows];
   }
 }
