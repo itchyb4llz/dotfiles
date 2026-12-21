@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""herdr-space-template — give every new Herdr GUI space my default layout.
+"""herdr-space-template — give every new Herdr GUI space and tab my default layout.
 
-The layout copies the "pharmasyncv2" space, as plain shells in $HOME:
+The layout copies the "home" space, as plain shells in $HOME:
 
-    +----------------------+-----------+
-    |  shell (72%)         |           |
-    |                      |  shell    |
-    +----------------------+  (38%)    |
-    |  shell (28%)         |           |
-    +----------------------+-----------+
+    +----------------------------------+
+    |  shell (72%)                     |
+    |                                  |
+    +----------------------------------+
+    |  shell (28%)                     |
+    +----------------------------------+
 
-herdr-app has no "new space template" setting, and the layout I use (main) is
+herdr-app has no "new space/tab template" setting, and the layout I use (main) is
 Herdr's own and read-only, so a mod can't live in it. Instead this follows
-herdr-core's events: when a space appears that is just one tab with one plain
-shell, it splits it with `herdr-app do`, moves that shell (now on the right) to $HOME, and
-sets the split sizes in the core's "herdr-app" document (no command sizes panes).
+herdr-core's events: when a tab appears (a new space brings its first one) that
+is just one plain shell, it splits it down with `herdr-app do`, moves the
+original shell to $HOME, and sets the split sizes in the core's "herdr-app"
+document (no command sizes panes).
 
-Spaces that existed when this started, or that were made with an agent or more
+Tabs that existed when this started, or that were made with an agent or more
 than one pane, are left alone. Started by ~/.config/hypr/autostart.lua.
 """
 
@@ -25,11 +26,10 @@ import subprocess
 import sys
 import time
 
-# pane.split has no folder argument, so the new shells cd home before becoming fish.
+# pane.split has no folder argument, so the new shell cds home before becoming fish.
 SHELL_ARGV = ["sh", "-c", 'cd "$HOME" && exec fish']
 HOME_CMD = " cd ~; clear"  # typed into the original shell; the leading space keeps it out of fish history
-AGENT_WEIGHT = 0.38  # share of the width for the right (original) pane
-TOP_WEIGHT = 0.72  # share of the left column for its top pane
+TOP_WEIGHT = 0.72  # share of the height for the top pane
 SHELLS = {"fish", "bash", "zsh", "sh", "nu"}
 DOC = "herdr-app"
 
@@ -62,16 +62,28 @@ def app(*args):
 def terminal(address):
     r = subprocess.run(["hc", "get", address, "--json"], capture_output=True, text=True, timeout=10)
     try:
-        return json.loads(r.stdout)
+        t = json.loads(r.stdout)
     except json.JSONDecodeError:
         return {}
+    return t.get("terminal", t)
 
 
-def tab_root(space_id, doc):
+def tab_ids(doc):
+    return {t["id"] for s in doc.get("spaces", []) for t in s.get("tabs", [])}
+
+
+def tab_root(tab_id, doc):
     for s in doc.get("spaces", []):
-        if s["id"] == space_id and len(s.get("tabs", [])) == 1:
-            return s["tabs"][0]["root"]
+        for t in s.get("tabs", []):
+            if t["id"] == tab_id:
+                return t["root"]
     return None
+
+
+def blocks(node):
+    if node.get("type") == "block":
+        return [node]
+    return [b for c in node.get("children", []) for b in blocks(c)]
 
 
 def lone_shell(root):
@@ -83,7 +95,6 @@ def lone_shell(root):
     if not address:
         return None
     t = terminal(address)
-    t = t.get("terminal", t)
     fg = (t.get("foreground") or {}).get("name") or ""
     argv0 = (t.get("argv") or [""])[0].rsplit("/", 1)[-1]
     if fg not in SHELLS and argv0 not in SHELLS:
@@ -101,46 +112,47 @@ def wait_for(pred, tries=40):
     return None, None, None
 
 
-def apply(space_id):
-    """True when done with this space (laid out or not ours), False to try again."""
-    doc, _ = doc_get()
-    root = tab_root(space_id, doc)
-    if root is None:
-        return not any(s["id"] == space_id for s in doc.get("spaces", []))  # gone, or several tabs
-    lone = lone_shell(root)
-    if not lone:
-        return not root.get("children") == []  # no pane yet: wait; anything else isn't ours
-    agent, address = lone
-    log("laying out", space_id)
-
-    # pane.split only goes right or down: split right, split that new pane down,
-    # then move that column to the left in the doc.
-    if app("pane.split", "--direction", "right", "--pane", agent, "--argv", json.dumps(SHELL_ARGV)).returncode:
-        log("split right failed"); return True
-    left, _, _ = wait_for(lambda d: (lambda r: r and len(r["children"]) == 2 and r["children"][1]["id"])(tab_root(space_id, d)))
-    if not left:
-        log("new pane never showed up"); return True
-    if app("pane.split", "--direction", "down", "--pane", left, "--argv", json.dumps(SHELL_ARGV)).returncode:
-        log("split down failed"); return True
-
-    def shaped(d):
-        r = tab_root(space_id, d)
-        if r and r.get("type") == "row" and len(r["children"]) == 2:
-            col = r["children"][1]
-            if col.get("type") == "column" and len(col.get("children", [])) == 2:
-                return r
+def stacked(tab_id, doc):
+    """The column holding the tab's two panes once the split has landed, else None."""
+    def find(node):
+        kids = node.get("children", [])
+        if node.get("type") == "column" and len(kids) == 2 and all(k.get("type") == "block" for k in kids):
+            return node
+        for k in kids:
+            hit = find(k)
+            if hit:
+                return hit
         return None
 
-    # Mirror and size it like pharmasyncv2. The app may write the doc at the same time, so retry.
+    root = tab_root(tab_id, doc)
+    return find(root) if root and len(blocks(root)) == 2 else None
+
+
+def apply(tab_id):
+    """True when done with this tab (laid out or not ours), False to try again."""
+    doc, _ = doc_get()
+    root = tab_root(tab_id, doc)
+    if root is None:
+        return True  # gone
+    if root.get("children") == []:
+        return False  # no pane yet
+    lone = lone_shell(root)
+    if not lone:
+        return True  # an agent, or already split: not ours
+    top, address = lone
+    log("laying out", tab_id)
+
+    if app("pane.split", "--direction", "down", "--pane", top, "--argv", json.dumps(SHELL_ARGV)).returncode:
+        log("split down failed"); return True
+
+    # Size it like home. The app may write the doc at the same time, so retry.
     for _ in range(10):
-        r, doc, version = wait_for(shaped)
-        if not r:
-            log("split tree never took shape"); return True
-        r["children"].reverse()
-        r["children"][0]["size"] = {"weight": 1 - AGENT_WEIGHT}
-        r["children"][1]["size"] = {"weight": AGENT_WEIGHT}
-        r["children"][0]["children"][0]["size"] = {"weight": TOP_WEIGHT}
-        r["children"][0]["children"][1]["size"] = {"weight": 1 - TOP_WEIGHT}
+        _, doc, version = wait_for(lambda d: stacked(tab_id, d))
+        if not doc:
+            log("split never took shape"); return True
+        col = stacked(tab_id, doc)
+        col["children"][0]["size"] = {"weight": TOP_WEIGHT}
+        col["children"][1]["size"] = {"weight": 1 - TOP_WEIGHT}
         try:
             rpc("doc.set", {"name": DOC, "value": doc, "version": version})
             break
@@ -149,37 +161,33 @@ def apply(space_id):
                 log("doc.set failed:", e); return True
             time.sleep(0.1)
 
-    app("pane.focus", "--pane", agent)
+    app("pane.focus", "--pane", top)
     subprocess.run(["hc", "send", address, HOME_CMD], capture_output=True, timeout=10)
     return True
-
-
-def space_ids():
-    return {s["id"] for s in doc_get()[0].get("spaces", [])}
 
 
 def main():
     while True:
         try:
-            known = space_ids()
-            pending = {}  # new space id -> when first seen; retried until laid out or 10s pass
+            known = tab_ids(doc_get()[0])
+            pending = {}  # new tab id -> when first seen; retried until laid out or 10s pass
             ev = subprocess.Popen(["hc", "events", "--json"], stdout=subprocess.PIPE, text=True)
             for line in ev.stdout:
-                # New spaces show up as a created terminal and a doc write; ignore the rest.
+                # New tabs show up as a created terminal and a doc write; ignore the rest.
                 if '"type":"doc"' not in line and '"type":"created"' not in line and not pending:
                     continue
-                now = space_ids()
-                for sid in now - known:
-                    pending.setdefault(sid, time.time())
+                now = tab_ids(doc_get()[0])
+                for tid in now - known:
+                    pending.setdefault(tid, time.time())
                 known |= now
-                for sid, seen in list(pending.items()):
+                for tid, seen in list(pending.items()):
                     try:
-                        done = apply(sid)
-                    except Exception as e:  # one bad space mustn't stop the watcher
-                        log("failed on", sid, e)
+                        done = apply(tid)
+                    except Exception as e:  # one bad tab mustn't stop the watcher
+                        log("failed on", tid, e)
                         done = True
                     if done or time.time() - seen > 10:
-                        del pending[sid]
+                        del pending[tid]
             ev.wait()
         except Exception as e:
             log("restarting after:", e)

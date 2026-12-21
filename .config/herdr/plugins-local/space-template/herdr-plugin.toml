@@ -1,12 +1,17 @@
-# Gives every new herdr (TUI) workspace the jajdollesin layout: two stacked shells.
+# Gives every new herdr workspace and tab (TUI and herdr app) the jajdollesin layout: two stacked shells.
 # Linked, not installed: herdr plugin link ~/.config/herdr/plugins-local/space-template
 id = "jd.space-template"
 name = "space-template"
 version = "0.1.0"
 min_herdr_version = "0.9.0"
 platforms = ["linux", "macos"]
-description = "Lay out new workspaces as two stacked shells, the top one tall, all in $HOME."
+description = "Lay out new workspaces and tabs as two stacked shells, the top one tall, all in $HOME."
 
 [[events]]
 on = "workspace.created"
+command = ["bash", "layout.sh"]
+
+
+[[events]]
+on = "tab.created"
 command = ["bash", "layout.sh"]
