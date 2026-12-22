@@ -158,14 +158,17 @@ DB_CHOICE="${DB_CHOICE:-1}"
 log "Installing database packages..."
 case "$DB_CHOICE" in
 1)
+    DB_DIALECT="postgresql"
     run_pnpm pnpm add drizzle-orm dotenv pg
     run_pnpm pnpm add -D drizzle-kit tsx @types/pg
     ;;
 2)
+    DB_DIALECT="mysql"
     run_pnpm pnpm add drizzle-orm dotenv mysql2
     run_pnpm pnpm add -D drizzle-kit tsx
     ;;
 3)
+    DB_DIALECT="sqlite"
     run_pnpm pnpm add drizzle-orm dotenv better-sqlite3
     run_pnpm pnpm add -D drizzle-kit tsx
     ;;
