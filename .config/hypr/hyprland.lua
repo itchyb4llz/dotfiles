@@ -90,6 +90,21 @@ hl.on("workspace.active", keep_hover_focus)
 hl.on("monitor.focused", keep_hover_focus)
 keep_hover_focus()
 
+-- The Android emulator draws its own phone frame and keeps its toolbar in a
+-- second window beside it. Leave both bare, at the size and place it gives them.
+o.window("^Emulator$", {
+  float = true,
+  border_size = 0,
+  rounding = 0,
+  no_shadow = true,
+  no_blur = true,
+  no_anim = true,
+  ["hyprbars:no_bar"] = true,
+})
+-- The space around the phone's corners is black on Wayland, so round it off.
+-- 55 fits the phone at 405x864; use a bit less than 1/7 of its width for other sizes.
+o.window({ class = "^Emulator$", title = "^Android Emulator.*" }, { rounding = 55 })
+
 -- Use the Bibata cursor theme.
 hl.env("XCURSOR_THEME", "Bibata-Modern-Ice")
 hl.env("HYPRCURSOR_THEME", "Bibata-Modern-Ice")
